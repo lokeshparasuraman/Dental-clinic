@@ -27,6 +27,8 @@ export interface ClinicSettings {
   addressLine2: string;
   gstin: string;
   upiId: string;
+  autoRemindersEnabled: boolean;
+  lastAutoReminderRun?: string;
   doctors: DoctorProfile[];
   chairs: string[];
   servicePriceOverrides: Record<string, number>;
@@ -53,6 +55,7 @@ export function getDefaultSettings(): ClinicSettings {
     addressLine2: CLINIC.addressLine2,
     gstin: "",
     upiId: "",
+    autoRemindersEnabled: false,
     doctors: [
       {
         id: "dr-1",

@@ -20,6 +20,7 @@ import {
 import type { PatientRecord } from "../../lib/patientsStore";
 import type { StoredAppointment } from "../../lib/appointmentsStore";
 import { IosSelect } from "../ui/IosSelect";
+import { IosCollapse } from "../ui/IosMotion";
 
 const ALERT_OPTIONS = [
   "Diabetes",
@@ -385,7 +386,7 @@ export function DoctorPatientsPanel({
       )}
 
       {/* Create Patient Form */}
-      {showCreate && (
+      <IosCollapse open={showCreate}>
         <form onSubmit={handleCreate} className="liquid-glass rounded-3xl p-5 sm:p-6">
           <h2 className="mb-4 text-base font-semibold text-ink">
             Add New Patient Record
@@ -395,7 +396,7 @@ export function DoctorPatientsPanel({
             <button
               type="submit"
               disabled={saving}
-              className="liquid-btn inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-medium text-white disabled:opacity-50"
+              className="liquid-btn inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-medium text-white transition active:scale-[0.97] disabled:opacity-50"
             >
               <Save className="h-3.5 w-3.5" />
               {saving ? "Creating..." : "Create Patient"}
@@ -409,7 +410,7 @@ export function DoctorPatientsPanel({
             </button>
           </div>
         </form>
-      )}
+      </IosCollapse>
 
       {/* Patients List */}
       {filtered.length === 0 ? (
@@ -538,7 +539,7 @@ export function DoctorPatientsPanel({
                 </div>
 
                 {/* Edit Patient Form */}
-                {isEditing && (
+                <IosCollapse open={isEditing}>
                   <form
                     onSubmit={(e) => handleUpdate(p.patientId, e)}
                     className="mt-4 rounded-2xl border border-black/[0.08] bg-white/85 p-4"
@@ -548,7 +549,7 @@ export function DoctorPatientsPanel({
                       <button
                         type="submit"
                         disabled={saving}
-                        className="liquid-btn inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-medium text-white disabled:opacity-50"
+                        className="liquid-btn inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-medium text-white transition active:scale-[0.97] disabled:opacity-50"
                       >
                         <Save className="h-3.5 w-3.5" />
                         {saving ? "Saving..." : "Save Changes"}
@@ -562,38 +563,86 @@ export function DoctorPatientsPanel({
                       </button>
                     </div>
                   </form>
-                )}
+                </IosCollapse>
 
-                {/* Linked Visit Cases */}
-                {showHistory && visits.length > 0 && (
-                  <div className="mt-4 space-y-2 border-t border-black/[0.06] pt-3">
-                    {visits.map((v) => (
-                      <div
-                        key={v.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/80 px-3.5 py-2.5 text-xs"
-                      >
-                        <div>
-                          <p className="font-semibold text-ink">
-                            {v.customIssue || v.serviceTitle}{" "}
-                            <span className="font-mono font-normal text-ink-soft">
-                              ({v.referenceId})
-                            </span>
-                          </p>
+                {/* Complete Patient Visit & Medication History (Including Archived Legal Prescriptions) */}
+                <IosCollapse open={showHistory && visits.length > 0}>
+                  <div className="mt-4 space-y-2.5 border-t border-black/[0.06] pt-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
+                      Complete Visit &amp; Medication History ({visits.length} visit
+                      {visits.length === 1 ? "" : "s"})
+                    </p>
+                    {visits.map((v) => {
+                      const activeRx = v.prescriptions ?? [];
+                      const archivedRx = v.prescriptionArchive ?? [];
+                      return (
+                        <div
+                          key={v.id}
+                          className="space-y-1.5 rounded-2xl bg-white/80 p-3.5 text-xs ring-1 ring-black/[0.05]"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-semibold text-ink">
+                              {v.customIssue || v.serviceTitle}{" "}
+                              <span className="font-mono font-normal text-ink-soft">
+                                ({v.referenceId})
+                              </span>
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-soft">
+                              <span className="rounded-full bg-black/[0.05] px-2 py-0.5 font-semibold uppercase text-ink">
+                                {v.status}
+                              </span>
+                              <span>
+                                Visit: {v.confirmedDate || v.preferredDate || v.createdAt.slice(0, 10)}{" "}
+                                {v.confirmedTime ? `at ${v.confirmedTime}` : ""}
+                              </span>
+                            </div>
+                          </div>
+
                           {v.diagnosis && (
-                            <p className="text-ink-soft">Diagnosis: {v.diagnosis}</p>
+                            <p className="text-ink-soft">
+                              <strong className="text-ink">Diagnosis:</strong> {v.diagnosis}
+                            </p>
                           )}
-                          {v.medications && (
+
+                          {activeRx.length > 0 ? (
+                            <div className="rounded-xl bg-purple-50/70 px-3 py-2 text-[11px] text-purple-950">
+                              <p className="font-semibold">Prescribed Medications:</p>
+                              <ul className="mt-1 space-y-0.5">
+                                {activeRx.map((rx) => (
+                                  <li key={rx.id}>
+                                    • [{rx.medicineType || "Med"}] <strong>{rx.medicine}</strong>{" "}
+                                    {rx.dosage} ({rx.frequency}, {rx.mealTiming || "After Food"},{" "}
+                                    {rx.duration})
+                                    {rx.purpose ? ` — ${rx.purpose}` : ""}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ) : v.medications ? (
                             <p className="text-purple-900">Rx: {v.medications}</p>
+                          ) : null}
+
+                          {archivedRx.length > 0 && (
+                            <div className="rounded-xl bg-zinc-100/80 px-3 py-2 text-[11px] text-ink-soft">
+                              <p className="font-semibold text-ink">
+                                Archived Previous Prescriptions ({archivedRx.length}):
+                              </p>
+                              <ul className="mt-1 space-y-0.5">
+                                {archivedRx.map((ar, idx) => (
+                                  <li key={`${ar.archivedAt}-${idx}`}>
+                                    • [{ar.action.toUpperCase()}] {ar.previousItem.medicine}{" "}
+                                    {ar.previousItem.dosage} ({ar.previousItem.frequency}) —{" "}
+                                    {ar.archivedAt.slice(0, 10)}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
                           )}
                         </div>
-                        <div className="text-right text-[11px] text-ink-soft">
-                          <p className="font-semibold uppercase text-ink">{v.status}</p>
-                          <p>{v.confirmedDate || v.preferredDate || v.createdAt.slice(0, 10)}</p>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
-                )}
+                </IosCollapse>
               </article>
             );
           })}

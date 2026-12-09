@@ -14,15 +14,15 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import {
   AlertTriangle,
+  BellRing,
   Calendar,
   CalendarClock,
   CheckCircle2,
   ClipboardEdit,
   Clock,
-  FileText,
+  Eye,
   History,
   Lock,
   LogOut,
@@ -32,7 +32,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Server,
   Settings,
   Stethoscope,
   UserCheck,
@@ -49,7 +48,6 @@ import {
 import type {
   AppointmentStatus,
   StoredAppointment,
-  StoreMeta,
   ToothCondition,
 } from "../../lib/appointmentsStore";
 import type { ClinicSettings } from "../../lib/settingsStore";
@@ -57,9 +55,14 @@ import { DentalChart } from "./DentalChart";
 import { PatientsDirectory } from "./PatientsDirectory";
 import { ScheduleAndRevisits } from "./ScheduleAndRevisits";
 import { ClinicSettingsPanel } from "./ClinicSettingsPanel";
+import {
+  DoctorRecordViewerModal,
+  type DoctorRecordViewTab,
+} from "./DoctorRecordViewerModal";
 import { sortCases, type CaseSortOrder } from "../../lib/sortCases";
 import { IosSelect, type IosSelectGroup } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
+import { IosCollapse, IosTabTransition } from "../ui/IosMotion";
 
 type FilterStatus = "all" | AppointmentStatus;
 type PortalTab = "cases" | "revisits" | "schedule" | "patients" | "settings";
@@ -181,7 +184,6 @@ export function ClinicDashboard() {
 
   const [activeTab, setActiveTab] = useState<PortalTab>("cases");
   const [appointments, setAppointments] = useState<StoredAppointment[]>([]);
-  const [meta, setMeta] = useState<StoreMeta | null>(null);
   const [settings, setSettings] = useState<ClinicSettings | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -191,10 +193,21 @@ export function ClinicDashboard() {
   const [sortOrder, setSortOrder] = useState<CaseSortOrder>("schedule-asc");
   const [query, setQuery] = useState("");
 
-  // Walk-in / phone case form
+  // Walk-in / phone case form + live WhatsApp availability check
   const [showWalkIn, setShowWalkIn] = useState(false);
   const [walkInSaving, setWalkInSaving] = useState(false);
   const [walkInError, setWalkInError] = useState<string | null>(null);
+  const [waChecking, setWaChecking] = useState(false);
+  const [waCheckResult, setWaCheckResult] = useState<{
+    hasWhatsApp: boolean;
+    message: string;
+  } | null>(null);
+  const [reminderNotice, setReminderNotice] = useState<{
+    caseId: string;
+    ok: boolean;
+    text: string;
+    fallbackUrl?: string;
+  } | null>(null);
   const [walkIn, setWalkIn] = useState({
     fullName: "",
     phone: "",
@@ -204,9 +217,76 @@ export function ClinicDashboard() {
     notes: "",
   });
 
+  async function checkWalkInWhatsApp(phoneVal: string) {
+    if (phoneVal.replace(/\D/g, "").length < 6) {
+      setWaCheckResult(null);
+      return;
+    }
+    setWaChecking(true);
+    try {
+      const res = await fetch("/api/whatsapp/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: phoneVal }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { hasWhatsApp: boolean; message: string };
+        setWaCheckResult(data);
+      }
+    } finally {
+      setWaChecking(false);
+    }
+  }
+
+  async function sendCloudReminder(appt: StoredAppointment) {
+    setBusyId(appt.id);
+    setReminderNotice(null);
+    try {
+      const kind =
+        appt.status === "revisit"
+          ? "revisit"
+          : appt.status === "medication"
+            ? "medication"
+            : "appointment";
+      const res = await fetch("/api/whatsapp/send-reminder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ appointmentId: appt.id, kind }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        to?: string;
+        fallbackWaUrl?: string;
+      };
+      if (res.ok && data.ok) {
+        setReminderNotice({
+          caseId: appt.id,
+          ok: true,
+          text: `WhatsApp ${kind} alert delivered to +${data.to}`,
+        });
+      } else {
+        setReminderNotice({
+          caseId: appt.id,
+          ok: false,
+          text: data.error || "WhatsApp Cloud API send failed.",
+          fallbackUrl: data.fallbackWaUrl,
+        });
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   // Case editor state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<CaseEditorDraft | null>(null);
+
+  // View-only Bill & Prescription modal state (Receptionist views for info desk — no Print)
+  const [viewingRecord, setViewingRecord] = useState<{
+    appointmentId: string;
+    tab: DoctorRecordViewTab;
+  } | null>(null);
 
   const loadPortalData = useCallback(async (silent = false) => {
     if (silent) setRefreshing(true);
@@ -226,10 +306,8 @@ export function ClinicDashboard() {
       if (apptRes.ok) {
         const data = (await apptRes.json()) as {
           appointments: StoredAppointment[];
-          meta: StoreMeta;
         };
         setAppointments(data.appointments ?? []);
-        setMeta(data.meta ?? null);
       }
 
       if (settingsRes.ok) {
@@ -253,6 +331,21 @@ export function ClinicDashboard() {
       })
       .catch(() => setAuthChecked(true));
   }, [loadPortalData]);
+
+  useEffect(() => {
+    if (!authenticated || !settings?.autoRemindersEnabled) return;
+    // When Auto-Reminders are ON, trigger a check on load & every 30 minutes
+    const runAuto = () => {
+      fetch("/api/whatsapp/run-auto-reminders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ force: false }),
+      }).catch(() => {});
+    };
+    runAuto();
+    const timer = setInterval(runAuto, 30 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [authenticated, settings?.autoRemindersEnabled]);
 
   useEffect(() => {
     if (!authenticated) return;
@@ -300,6 +393,15 @@ export function ClinicDashboard() {
     setWalkInError(null);
     try {
       const today = new Date().toISOString().split("T")[0];
+      const waTag = waCheckResult
+        ? waCheckResult.hasWhatsApp
+          ? "[WhatsApp: Yes]"
+          : "[WhatsApp: No]"
+        : "";
+      const combinedNotes = [waTag, walkIn.notes || "Walk-in / phone desk registration"]
+        .filter(Boolean)
+        .join(" ");
+
       const res = await fetch("/api/appointments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -311,7 +413,7 @@ export function ClinicDashboard() {
           preferredDate: today,
           preferredTime: "flexible",
           patientType: walkIn.patientType,
-          notes: walkIn.notes || "Walk-in / phone desk registration",
+          notes: combinedNotes,
         }),
       });
       const data = await res.json();
@@ -327,6 +429,7 @@ export function ClinicDashboard() {
         patientType: "new",
         notes: "",
       });
+      setWaCheckResult(null);
       setShowWalkIn(false);
       await loadPortalData(true);
     } catch {
@@ -434,21 +537,21 @@ export function ClinicDashboard() {
           <div className="flex items-center justify-between">
             <BrandLogo />
             <span className="rounded-full bg-black/[0.06] px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
-              Reception Portal
+              Reception
             </span>
           </div>
 
           <h1 className="mt-7 text-2xl font-semibold text-ink">
-            Reception Portal Sign In
+            Reception Sign In
           </h1>
           <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
-            Enter your Reception passcode to manage appointments, walk-ins, schedules, and patient check-ins.
+            Enter your passcode to manage appointments, walk-ins, schedules, and patient check-ins.
           </p>
 
           <form onSubmit={handleLogin} className="mt-6 space-y-4">
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-ink-soft">
-                Reception passcode
+                Passcode
               </span>
               <div className="relative">
                 <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-soft" />
@@ -457,7 +560,7 @@ export function ClinicDashboard() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter Reception passcode"
+                  placeholder="Enter passcode"
                   className="w-full rounded-2xl border border-black/10 bg-white/80 py-3 pr-4 pl-10 text-sm text-ink outline-none focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/12"
                 />
               </div>
@@ -474,7 +577,7 @@ export function ClinicDashboard() {
               disabled={signingIn}
               className="liquid-btn flex w-full items-center justify-center gap-2 rounded-full py-3 text-sm font-medium text-white transition active:scale-[0.99] disabled:opacity-60"
             >
-              {signingIn ? "Signing in..." : "Open Clinic Portal"}
+              {signingIn ? "Signing in..." : "Sign In"}
             </button>
           </form>
         </div>
@@ -498,36 +601,9 @@ export function ClinicDashboard() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3.5 lg:px-6">
           <div className="flex items-center gap-2.5">
             <BrandLogo />
-            <span className="rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-medium text-white">
-              Reception Portal
-            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {meta && (
-              <span
-                title={
-                  meta.offlineServerUrl
-                    ? `Offline server: ${meta.offlineServerUrl}`
-                    : "Using local storage (set OFFLINE_SERVER_URL in .env.local to sync with your offline server)"
-                }
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 ${
-                  meta.backend === "offline-server"
-                    ? "bg-emerald-50 text-emerald-800 ring-emerald-500/20"
-                    : meta.offlineServerConfigured
-                      ? "bg-amber-50 text-amber-800 ring-amber-500/20"
-                      : "bg-black/[0.04] text-ink-soft ring-black/[0.06]"
-                }`}
-              >
-                <Server className="h-3.5 w-3.5" />
-                {meta.backend === "offline-server"
-                  ? "Offline Server"
-                  : meta.offlineServerConfigured
-                    ? "Local Backup"
-                    : "Local Store"}
-              </span>
-            )}
-
             <button
               type="button"
               onClick={() => {
@@ -577,12 +653,14 @@ export function ClinicDashboard() {
       </header>
 
       <main className="mx-auto max-w-6xl px-5 pt-7 lg:px-6">
+        <IosTabTransition tabKey={activeTab}>
         {activeTab === "patients" && <PatientsDirectory appointments={appointments} />}
 
         {activeTab === "revisits" && settings && (
           <ScheduleAndRevisits
             appointments={appointments}
             settings={settings}
+            onSettingsChange={setSettings}
             mode="revisits"
             buildWhatsApp={(a) => buildPatientWhatsAppHref(a, clinicDisplayName)}
           />
@@ -604,7 +682,7 @@ export function ClinicDashboard() {
         {activeTab === "cases" && (
           <>
             {/* Walk-in / Phone Desk Quick Registration */}
-            {showWalkIn && (
+            <IosCollapse open={showWalkIn}>
               <form
                 onSubmit={handleCreateWalkIn}
                 className="liquid-glass mb-6 rounded-3xl p-5 sm:p-6"
@@ -636,19 +714,41 @@ export function ClinicDashboard() {
                     />
                   </label>
 
-                  <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-ink-soft">
-                      Phone Number *
+                  <div className="block">
+                    <span className="mb-1 flex items-center justify-between text-[11px] font-medium text-ink-soft">
+                      <span>Phone Number *</span>
+                      <button
+                        type="button"
+                        disabled={waChecking || walkIn.phone.replace(/\D/g, "").length < 6}
+                        onClick={() => checkWalkInWhatsApp(walkIn.phone)}
+                        className="font-semibold text-accent hover:underline disabled:opacity-40"
+                      >
+                        {waChecking ? "Checking..." : "Check WhatsApp"}
+                      </button>
                     </span>
                     <input
                       required
                       type="tel"
                       value={walkIn.phone}
-                      onChange={(e) => setWalkIn((p) => ({ ...p, phone: e.target.value }))}
+                      onChange={(e) => {
+                        setWalkIn((p) => ({ ...p, phone: e.target.value }));
+                        setWaCheckResult(null);
+                      }}
+                      onBlur={(e) => checkWalkInWhatsApp(e.target.value)}
                       placeholder="+91 98422 00000"
                       className={fieldInputClass}
                     />
-                  </label>
+                    {waCheckResult && (
+                      <p
+                        className={`mt-1 text-[11px] font-medium ${
+                          waCheckResult.hasWhatsApp ? "text-emerald-700" : "text-red-700"
+                        }`}
+                      >
+                        {waCheckResult.hasWhatsApp ? "✓ " : "✕ "}
+                        {waCheckResult.message}
+                      </p>
+                    )}
+                  </div>
 
                   <div className="block">
                     <span className="mb-1 block text-[11px] font-medium text-ink-soft">
@@ -716,13 +816,13 @@ export function ClinicDashboard() {
                   <button
                     type="submit"
                     disabled={walkInSaving}
-                    className="liquid-btn rounded-full px-5 py-2 text-xs font-medium text-white disabled:opacity-50"
+                    className="liquid-btn rounded-full px-5 py-2 text-xs font-medium text-white transition active:scale-[0.97] disabled:opacity-50"
                   >
                     {walkInSaving ? "Saving..." : "Create Case"}
                   </button>
                 </div>
               </form>
-            )}
+            </IosCollapse>
 
             {/* Summary Stats */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -1046,20 +1146,48 @@ export function ClinicDashboard() {
                           </div>
 
                           <div className="flex gap-1.5">
-                            <Link
-                              href={`/reception/print/${encodeURIComponent(appt.id)}?type=rx`}
-                              target="_blank"
-                              className="liquid-pill inline-flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-medium text-ink transition hover:bg-white"
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => sendCloudReminder(appt)}
+                              className="liquid-pill inline-flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-medium text-ink transition hover:bg-white disabled:opacity-50"
                             >
-                              <FileText className="h-3.5 w-3.5 text-accent" />
-                              Print Rx
-                            </Link>
+                              <BellRing className="h-3.5 w-3.5 text-[#16a34a]" />
+                              Send Alert
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setViewingRecord({
+                                  appointmentId: appt.id,
+                                  tab: "bill",
+                                })
+                              }
+                              className="liquid-pill inline-flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-medium text-ink transition hover:bg-white active:scale-[0.97]"
+                            >
+                              <Eye className="h-3.5 w-3.5 text-accent" />
+                              View Bill &amp; Rx
+                            </button>
                           </div>
+
+                          {reminderNotice && reminderNotice.caseId === appt.id && (
+                            <p
+                              className={`rounded-xl px-2.5 py-1.5 text-[11px] font-medium ${
+                                reminderNotice.ok
+                                  ? "bg-emerald-50 text-emerald-800"
+                                  : "bg-amber-50 text-amber-900"
+                              }`}
+                            >
+                              {reminderNotice.ok ? "✓ " : "! "}
+                              {reminderNotice.text}
+                            </p>
+                          )}
                         </div>
                       </div>
 
                       {/* Full Clinical Case Editor */}
-                      {isEditing && draft && (
+                      <IosCollapse open={isEditing && draft !== null}>
+                      {draft && (
                         <div className="mt-5 space-y-4 rounded-2xl border border-black/[0.08] bg-white/85 p-4 sm:p-5">
                           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                             <div className="block">
@@ -1336,6 +1464,7 @@ export function ClinicDashboard() {
                           )}
                         </div>
                       )}
+                      </IosCollapse>
                     </article>
                   );
                 })
@@ -1343,7 +1472,24 @@ export function ClinicDashboard() {
             </div>
           </>
         )}
+        </IosTabTransition>
       </main>
+
+      {/* View-only Bill & Prescription sheet for Reception info desk (no Print button) */}
+      <DoctorRecordViewerModal
+        appointment={
+          viewingRecord
+            ? appointments.find((a) => a.id === viewingRecord.appointmentId) ??
+              null
+            : null
+        }
+        tab={viewingRecord?.tab ?? "bill"}
+        onTabChange={(tab) =>
+          setViewingRecord((prev) => (prev ? { ...prev, tab } : null))
+        }
+        onClose={() => setViewingRecord(null)}
+        viewerLabel="Reception Info Desk · View-Only"
+      />
     </div>
   );
 }

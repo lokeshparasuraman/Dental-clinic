@@ -76,11 +76,21 @@ db.exec(`
   );
 `);
 
-// Safely add pharmacySales column to existing SQLite tables if migrating
-try {
-  db.exec("ALTER TABLE appointments ADD COLUMN pharmacySales TEXT DEFAULT '[]'");
-} catch {
-  // Column already exists
+// Safely add newer columns to existing SQLite tables if migrating
+for (const colSql of [
+  "ALTER TABLE appointments ADD COLUMN pharmacySales TEXT DEFAULT '[]'",
+  "ALTER TABLE appointments ADD COLUMN prescriptionArchive TEXT DEFAULT '[]'",
+  "ALTER TABLE appointments ADD COLUMN visitedAt TEXT",
+  "ALTER TABLE appointments ADD COLUMN lastReminderSentDate TEXT",
+  "ALTER TABLE appointments ADD COLUMN billSentStatus TEXT",
+  "ALTER TABLE appointments ADD COLUMN billSentAt TEXT",
+  "ALTER TABLE appointments ADD COLUMN billSentTo TEXT",
+]) {
+  try {
+    db.exec(colSql);
+  } catch {
+    // Column already exists
+  }
 }
 
 export function normalizePhoneKey(phone) {
@@ -120,6 +130,11 @@ export function hydrateAppointment(row) {
     notes: row.notes || undefined,
     confirmedDate: row.confirmedDate || undefined,
     confirmedTime: row.confirmedTime || undefined,
+    visitedAt: row.visitedAt || undefined,
+    lastReminderSentDate: row.lastReminderSentDate || undefined,
+    billSentStatus: row.billSentStatus || undefined,
+    billSentAt: row.billSentAt || undefined,
+    billSentTo: row.billSentTo || undefined,
     clinicNotes: row.clinicNotes || undefined,
     assignedDoctor: row.assignedDoctor || undefined,
     assignedChair: row.assignedChair || undefined,
@@ -132,6 +147,7 @@ export function hydrateAppointment(row) {
     paymentMethod: row.paymentMethod || undefined,
     calendlyUrl: row.calendlyUrl || null,
     prescriptions: safeJsonParse(row.prescriptions, []),
+    prescriptionArchive: safeJsonParse(row.prescriptionArchive, []),
     payments: safeJsonParse(row.payments, []),
     pharmacySales: safeJsonParse(row.pharmacySales, []),
     medicalAlerts: safeJsonParse(row.medicalAlerts, []),
@@ -201,8 +217,9 @@ export function insertAppointment(record) {
       id, referenceId, patientId, fullName, phone, email,
       serviceId, serviceTitle, customIssue, category, basePrice, currency,
       preferredDate, preferredTime, patientType, notes,
-      status, confirmedDate, confirmedTime, clinicNotes,
-      assignedDoctor, assignedChair, diagnosis, medications, prescriptions,
+      status, confirmedDate, confirmedTime, visitedAt, lastReminderSentDate,
+      billSentStatus, billSentAt, billSentTo, clinicNotes,
+      assignedDoctor, assignedChair, diagnosis, medications, prescriptions, prescriptionArchive,
       revisitDate, revisitReason, treatmentFee, amountPaid,
       paymentStatus, paymentMethod, payments, pharmacySales, medicalAlerts, dentalChart,
       caseHistory, calendlyUrl, createdAt, updatedAt
@@ -210,8 +227,8 @@ export function insertAppointment(record) {
       ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?,
-      ?, ?, ?, ?,
-      ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?
@@ -236,12 +253,18 @@ export function insertAppointment(record) {
     record.status || "pending",
     record.confirmedDate || null,
     record.confirmedTime || null,
+    record.visitedAt || null,
+    record.lastReminderSentDate || null,
+    record.billSentStatus || null,
+    record.billSentAt || null,
+    record.billSentTo || null,
     record.clinicNotes || null,
     record.assignedDoctor || null,
     record.assignedChair || null,
     record.diagnosis || null,
     record.medications || null,
     JSON.stringify(record.prescriptions ?? []),
+    JSON.stringify(record.prescriptionArchive ?? []),
     record.revisitDate || null,
     record.revisitReason || null,
     record.treatmentFee ?? null,

@@ -47,15 +47,46 @@ export interface PaymentTransaction {
   recordedAt: string;
 }
 
+export type MedicineType =
+  | "Tablet"
+  | "Capsule"
+  | "Syrup"
+  | "Mouthwash"
+  | "Gel / Ointment"
+  | "Injection"
+  | "Drops"
+  | "Toothpaste";
+
 export interface PrescriptionItem {
   id: string;
   medicine: string;
+  medicineType?: MedicineType;
   dosage: string;
+  morning?: boolean;
+  afternoon?: boolean;
+  night?: boolean;
+  mealTiming?: "After Food" | "Before Food" | "SOS / If Pain" | "As Directed";
   frequency: string;
   duration: string;
+  purpose?: string;
   instructions?: string;
   prescribedBy: string;
   updatedAt: string;
+  /** Pharmacy-entered quantity (e.g., 1 strip / 1 bottle / 10 tablets) */
+  quantity?: number;
+  /** Pharmacy-entered unit price in INR (₹) */
+  unitPrice?: number;
+  /** Calculated line total (quantity * unitPrice) in INR (₹) */
+  totalPrice?: number;
+  /** Timestamp when Pharmacy priced this prescribed medicine */
+  pricedAt?: string;
+}
+
+export interface ArchivedPrescriptionEntry {
+  archivedAt: string;
+  action: "edited" | "deleted";
+  changedBy: string;
+  previousItem: PrescriptionItem;
 }
 
 export interface CaseHistoryEntry {
@@ -70,12 +101,18 @@ export interface StoredAppointment extends AppointmentPayload {
   status: AppointmentStatus;
   confirmedDate?: string;
   confirmedTime?: string;
+  visitedAt?: string;
+  lastReminderSentDate?: string;
+  billSentStatus?: "sent" | "failed";
+  billSentAt?: string;
+  billSentTo?: string;
   clinicNotes?: string;
   assignedDoctor?: string;
   assignedChair?: string;
   diagnosis?: string;
   medications?: string;
   prescriptions?: PrescriptionItem[];
+  prescriptionArchive?: ArchivedPrescriptionEntry[];
   revisitDate?: string;
   revisitReason?: string;
   treatmentFee?: number;
@@ -94,14 +131,22 @@ export interface StoredAppointment extends AppointmentPayload {
 
 export interface AppointmentPatch {
   status?: AppointmentStatus;
+  serviceTitle?: string;
+  customIssue?: string;
   confirmedDate?: string;
   confirmedTime?: string;
+  visitedAt?: string;
+  lastReminderSentDate?: string;
+  billSentStatus?: "sent" | "failed";
+  billSentAt?: string;
+  billSentTo?: string;
   clinicNotes?: string;
   assignedDoctor?: string;
   assignedChair?: string;
   diagnosis?: string;
   medications?: string;
   prescriptions?: PrescriptionItem[];
+  prescriptionArchive?: ArchivedPrescriptionEntry[];
   revisitDate?: string;
   revisitReason?: string;
   treatmentFee?: number | null;
@@ -115,14 +160,26 @@ export interface AppointmentPatch {
   historySummary?: string;
 }
 
-/** Converts structured prescription items into a clean single-line summary string. */
+/** Converts structured prescription items (including Morning/Afternoon/Night & type) into a readable summary. */
 export function formatPrescriptionsSummary(items: PrescriptionItem[]): string {
   return items
     .map((item) => {
-      const core = [item.medicine, item.dosage, item.frequency, item.duration]
+      const schedule =
+        item.morning !== undefined || item.afternoon !== undefined || item.night !== undefined
+          ? `${item.morning ? 1 : 0}-${item.afternoon ? 1 : 0}-${item.night ? 1 : 0}`
+          : item.frequency;
+      const core = [
+        item.medicineType ? `[${item.medicineType}]` : "",
+        item.medicine,
+        item.dosage,
+        schedule,
+        item.mealTiming || "",
+        item.duration,
+      ]
         .filter(Boolean)
         .join(" ");
-      return item.instructions ? `${core} (${item.instructions})` : core;
+      const tail = [item.purpose, item.instructions].filter(Boolean).join(" · ");
+      return tail ? `${core} (${tail})` : core;
     })
     .join("; ");
 }
@@ -281,6 +338,7 @@ export async function createAppointment(
     payments: [],
     pharmacySales: [],
     prescriptions: [],
+    prescriptionArchive: [],
     caseHistory: [
       {
         timestamp: now,
@@ -397,6 +455,16 @@ export async function updateAppointment(
   const updated: StoredAppointment = {
     ...prev,
     ...(patch.status !== undefined ? { status: patch.status } : {}),
+    ...(patch.serviceTitle !== undefined ? { serviceTitle: patch.serviceTitle } : {}),
+    ...(patch.customIssue !== undefined ? { customIssue: patch.customIssue } : {}),
+    ...(patch.status === "visited" && !prev.visitedAt ? { visitedAt: now } : {}),
+    ...(patch.visitedAt !== undefined ? { visitedAt: patch.visitedAt } : {}),
+    ...(patch.lastReminderSentDate !== undefined
+      ? { lastReminderSentDate: patch.lastReminderSentDate }
+      : {}),
+    ...(patch.billSentStatus !== undefined ? { billSentStatus: patch.billSentStatus } : {}),
+    ...(patch.billSentAt !== undefined ? { billSentAt: patch.billSentAt } : {}),
+    ...(patch.billSentTo !== undefined ? { billSentTo: patch.billSentTo } : {}),
     ...(patch.confirmedDate !== undefined ? { confirmedDate: patch.confirmedDate } : {}),
     ...(patch.confirmedTime !== undefined ? { confirmedTime: patch.confirmedTime } : {}),
     ...(patch.clinicNotes !== undefined ? { clinicNotes: patch.clinicNotes } : {}),
@@ -405,6 +473,9 @@ export async function updateAppointment(
     ...(patch.diagnosis !== undefined ? { diagnosis: patch.diagnosis } : {}),
     ...(patch.medications !== undefined ? { medications: patch.medications } : {}),
     ...(patch.prescriptions !== undefined ? { prescriptions: patch.prescriptions } : {}),
+    ...(patch.prescriptionArchive !== undefined
+      ? { prescriptionArchive: patch.prescriptionArchive }
+      : {}),
     ...(patch.revisitDate !== undefined ? { revisitDate: patch.revisitDate } : {}),
     ...(patch.revisitReason !== undefined ? { revisitReason: patch.revisitReason } : {}),
     ...(patch.treatmentFee !== undefined

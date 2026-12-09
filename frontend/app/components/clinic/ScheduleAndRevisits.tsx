@@ -4,13 +4,15 @@
 'use client';
 
 import { useMemo, useState } from "react";
-import { Calendar, CalendarClock, MessageCircle, Stethoscope } from "lucide-react";
+import { BellRing, Calendar, CalendarClock, MessageCircle, Stethoscope } from "lucide-react";
 import type { StoredAppointment } from "../../lib/appointmentsStore";
 import type { ClinicSettings } from "../../lib/settingsStore";
+import { IosSwitch } from "../ui/IosMotion";
 
 interface ScheduleAndRevisitsProps {
   appointments: StoredAppointment[];
   settings: ClinicSettings;
+  onSettingsChange?: (next: ClinicSettings) => void;
   mode: "schedule" | "revisits";
   buildWhatsApp: (appt: StoredAppointment) => string;
 }
@@ -18,11 +20,41 @@ interface ScheduleAndRevisitsProps {
 export function ScheduleAndRevisits({
   appointments,
   settings,
+  onSettingsChange,
   mode,
   buildWhatsApp,
 }: ScheduleAndRevisitsProps) {
   const todayIso = new Date().toISOString().split("T")[0];
   const [selectedDate, setSelectedDate] = useState(todayIso);
+  const [sendingId, setSendingId] = useState<string | null>(null);
+  const [alertStatus, setAlertStatus] = useState<{
+    id: string;
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
+  async function sendRevisitAlert(appt: StoredAppointment) {
+    setSendingId(appt.id);
+    setAlertStatus(null);
+    try {
+      const res = await fetch("/api/whatsapp/send-reminder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ appointmentId: appt.id, kind: "revisit" }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string; to?: string };
+      setAlertStatus({
+        id: appt.id,
+        ok: Boolean(res.ok && data.ok),
+        text:
+          res.ok && data.ok
+            ? `Reminder sent via WhatsApp API to +${data.to}`
+            : data.error || "Failed to send reminder.",
+      });
+    } finally {
+      setSendingId(null);
+    }
+  }
 
   const dayCases = useMemo(() => {
     return appointments.filter((a) => {
@@ -45,9 +77,108 @@ export function ScheduleAndRevisits({
       );
   }, [appointments]);
 
+  const [togglingAuto, setTogglingAuto] = useState(false);
+  const [runningAuto, setRunningAuto] = useState(false);
+  const [autoResult, setAutoResult] = useState<string | null>(null);
+
+  async function handleToggleAutoReminders(enabled: boolean) {
+    setTogglingAuto(true);
+    setAutoResult(null);
+    try {
+      const res = await fetch("/api/clinic/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ autoRemindersEnabled: enabled }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { settings: ClinicSettings };
+        onSettingsChange?.(data.settings);
+        setAutoResult(
+          enabled
+            ? "Auto WhatsApp re-visit reminders turned ON."
+            : "Auto WhatsApp re-visit reminders turned OFF."
+        );
+      }
+    } finally {
+      setTogglingAuto(false);
+    }
+  }
+
+  async function handleRunDueNow() {
+    setRunningAuto(true);
+    setAutoResult(null);
+    try {
+      const res = await fetch("/api/whatsapp/run-auto-reminders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ force: true }),
+      });
+      const data = (await res.json()) as {
+        dueCount?: number;
+        sentCount?: number;
+        failedCount?: number;
+        error?: string;
+      };
+      if ((data.dueCount ?? 0) === 0) {
+        setAutoResult("No pending re-visits due today that haven't been reminded yet.");
+      } else {
+        setAutoResult(
+          `Processed ${data.dueCount} due today: ${data.sentCount} sent, ${data.failedCount} failed${data.error ? ` (${data.error})` : ""}.`
+        );
+      }
+    } finally {
+      setRunningAuto(false);
+    }
+  }
+
   if (mode === "revisits") {
     return (
       <div className="space-y-4">
+        {/* Auto Re-visit WhatsApp Reminder Toggle Card */}
+        <div className="liquid-glass rounded-3xl p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-ink">
+                Auto Re-visit WhatsApp Alerts
+              </p>
+              <p className="text-xs text-ink-soft">
+                When ON, automatically sends WhatsApp Cloud API reminder alerts to patients
+                whose re-visit date is today (once per day, zero duplicate spam).
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span
+                className={`text-xs font-semibold ${
+                  settings.autoRemindersEnabled ? "text-emerald-700" : "text-ink-soft"
+                }`}
+              >
+                {settings.autoRemindersEnabled ? "ON" : "OFF"}
+              </span>
+              <IosSwitch
+                checked={Boolean(settings.autoRemindersEnabled)}
+                disabled={togglingAuto}
+                onChange={handleToggleAutoReminders}
+                ariaLabel="Toggle automatic WhatsApp re-visit reminders"
+              />
+              <button
+                type="button"
+                disabled={runningAuto}
+                onClick={handleRunDueNow}
+                className="liquid-pill rounded-full px-3.5 py-1.5 text-xs font-medium text-ink transition active:scale-[0.97] disabled:opacity-50"
+              >
+                {runningAuto ? "Checking..." : "Run Today's Due Alerts"}
+              </button>
+            </div>
+          </div>
+
+          {autoResult && (
+            <p className="mt-3 rounded-xl bg-black/[0.04] px-3.5 py-2 text-xs font-medium text-ink">
+              {autoResult}
+            </p>
+          )}
+        </div>
+
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-ink">
             Follow-ups & Re-visits Queue ({revisits.length})
@@ -104,16 +235,39 @@ export function ScheduleAndRevisits({
                       )}
                     </div>
 
-                    <a
-                      href={buildWhatsApp(appt)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="liquid-btn inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-white"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      Send Reminder
-                    </a>
+                    <div className="flex flex-col items-end gap-1.5">
+                      <button
+                        type="button"
+                        disabled={sendingId === appt.id}
+                        onClick={() => sendRevisitAlert(appt)}
+                        className="liquid-btn inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-white disabled:opacity-50"
+                      >
+                        <BellRing className="h-3.5 w-3.5" />
+                        {sendingId === appt.id ? "Sending..." : "Send Alert (API)"}
+                      </button>
+                      <a
+                        href={buildWhatsApp(appt)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="liquid-pill inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-medium text-ink"
+                      >
+                        <MessageCircle className="h-3 w-3 text-[#16a34a]" />
+                        Open WhatsApp
+                      </a>
+                    </div>
                   </div>
+                  {alertStatus && alertStatus.id === appt.id && (
+                    <p
+                      className={`mt-3 rounded-xl px-3 py-1.5 text-[11px] font-medium ${
+                        alertStatus.ok
+                          ? "bg-emerald-50 text-emerald-800"
+                          : "bg-amber-50 text-amber-900"
+                      }`}
+                    >
+                      {alertStatus.ok ? "✓ " : "! "}
+                      {alertStatus.text}
+                    </p>
+                  )}
                 </div>
               );
             })}

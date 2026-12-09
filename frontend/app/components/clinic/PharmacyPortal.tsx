@@ -16,10 +16,12 @@ import {
   IndianRupee,
   Lock,
   LogOut,
+  MessageCircle,
   Pill,
   Plus,
   Receipt,
   RefreshCw,
+  Save,
   Search,
   ShoppingBag,
   Trash2,
@@ -28,9 +30,11 @@ import {
 import { BrandLogo } from "../BrandLogo";
 import type { StoredAppointment } from "../../lib/appointmentsStore";
 import { PHARMACY_CATALOG } from "../../lib/pharmacyCatalog";
+import { calculateCaseBill } from "../../lib/billingSummary";
 import { sortCases, type CaseSortOrder } from "../../lib/sortCases";
 import { IosSelect } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
+import { IosCollapse, IosSwitch, IosTabTransition } from "../ui/IosMotion";
 import { BillingLedgerPanel } from "./BillingLedgerPanel";
 import { RevenueAnalytics } from "./RevenueAnalytics";
 
@@ -78,6 +82,117 @@ export function PharmacyPortal() {
   const [saleNote, setSaleNote] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Editable Pharmacy pricing drafts for Doctor-prescribed medicines, keyed by `${caseId}:${rxId}`
+  const [rxPriceDrafts, setRxPriceDrafts] = useState<
+    Record<string, { quantity: string; unitPrice: string }>
+  >({});
+  const [rxSaveNotice, setRxSaveNotice] = useState<{
+    caseId: string;
+    text: string;
+  } | null>(null);
+  const [billNotice, setBillNotice] = useState<{
+    caseId: string;
+    ok: boolean;
+    text: string;
+    fallbackUrl?: string;
+  } | null>(null);
+
+  async function handleSaveRxPrices(appt: StoredAppointment) {
+    const rxList = appt.prescriptions ?? [];
+    if (rxList.length === 0) return;
+
+    setBusyId(appt.id);
+    setActionError(null);
+    setRxSaveNotice(null);
+    try {
+      const items = rxList.map((rx) => {
+        const key = `${appt.id}:${rx.id}`;
+        const draft = rxPriceDrafts[key];
+        return {
+          rxId: rx.id,
+          quantity: Math.max(1, Math.round(Number(draft?.quantity ?? rx.quantity ?? 1))),
+          unitPrice: Math.max(0, Math.round(Number(draft?.unitPrice ?? rx.unitPrice ?? 0))),
+        };
+      });
+
+      const res = await fetch(`/api/pharmacy/sales/${encodeURIComponent(appt.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        appointment?: StoredAppointment;
+      };
+      if (!res.ok || !data.appointment) {
+        setActionError(data.error || "Could not save prescribed medicine prices.");
+        return;
+      }
+
+      setAppointments((prev) =>
+        prev.map((a) => (a.id === appt.id ? data.appointment! : a))
+      );
+      const updatedBill = calculateCaseBill(data.appointment);
+      setRxSaveNotice({
+        caseId: appt.id,
+        text: `Saved prices · Prescribed Meds: ₹${updatedBill.prescribedMedTotal.toLocaleString("en-IN")} · Total Bill: ₹${updatedBill.grandTotal.toLocaleString("en-IN")} (synced to Doctor)`,
+      });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleTogglePaid(appt: StoredAppointment, nextPaid: boolean) {
+    setBusyId(appt.id);
+    setActionError(null);
+    setBillNotice(null);
+    try {
+      const res = await fetch(`/api/clinic/payments/${encodeURIComponent(appt.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paid: nextPaid,
+          method: appt.paymentMethod ?? "upi",
+        }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        appointment?: StoredAppointment;
+        whatsappAutoSend?: {
+          ok?: boolean;
+          to?: string;
+          error?: string;
+          fallbackWaUrl?: string;
+        } | null;
+      };
+      if (!res.ok || !data.appointment) {
+        setActionError(data.error || "Could not update payment status.");
+        return;
+      }
+      setAppointments((prev) =>
+        prev.map((a) => (a.id === appt.id ? data.appointment! : a))
+      );
+
+      if (nextPaid && data.whatsappAutoSend) {
+        if (data.whatsappAutoSend.ok) {
+          setBillNotice({
+            caseId: appt.id,
+            ok: true,
+            text: `Payment completed · Bill + Prescription auto-sent via WhatsApp to +${data.whatsappAutoSend.to}`,
+          });
+        } else {
+          setBillNotice({
+            caseId: appt.id,
+            ok: false,
+            text: `Payment completed · Auto WhatsApp notice: ${data.whatsappAutoSend.error || "API key not set"}`,
+            fallbackUrl: data.whatsappAutoSend.fallbackWaUrl,
+          });
+        }
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   const loadData = useCallback(async (silent = false) => {
     if (silent) setRefreshing(true);
@@ -241,11 +356,11 @@ export function PharmacyPortal() {
           </div>
 
           <h1 className="mt-7 text-2xl font-semibold text-ink">
-            Pharmacy &amp; Billing Portal
+            Pharmacy &amp; Billing
           </h1>
           <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
-            Sign in with your Pharmacy passcode to dispense prescribed medicines, update payments,
-            and manage patient billing.
+            Sign in with your Pharmacy passcode to dispense medicines and mark payments completed
+            (Bill + Rx is automatically sent to the patient&apos;s WhatsApp).
           </p>
 
           <form onSubmit={handleLogin} className="mt-6 space-y-4">
@@ -345,6 +460,7 @@ export function PharmacyPortal() {
       </header>
 
       <main className="mx-auto max-w-6xl px-5 pt-7 lg:px-6">
+        <IosTabTransition tabKey={activeTab}>
         {activeTab === "billing" && (
           <BillingLedgerPanel
             appointments={appointments}
@@ -403,7 +519,8 @@ export function PharmacyPortal() {
                 {visibleCases.map((appt) => {
                   const rxList = appt.prescriptions ?? [];
                   const sales = appt.pharmacySales ?? [];
-                  const medTotal = sales.reduce((s, m) => s + m.total, 0);
+                  const bill = calculateCaseBill(appt);
+                  const medTotal = bill.counterMedTotal;
                   const isDispensing = dispensingForId === appt.id;
                   const isBusy = busyId === appt.id;
 
@@ -418,11 +535,34 @@ export function PharmacyPortal() {
                             <span className="font-mono text-xs text-ink-soft">
                               {appt.referenceId}
                             </span>
-                            {medTotal > 0 && (
-                              <span className="rounded-full bg-emerald-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900">
-                                Pharmacy: ₹{medTotal.toLocaleString("en-IN")}
+                            <span className="rounded-full bg-emerald-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900">
+                              Total Bill: ₹{bill.grandTotal.toLocaleString("en-IN")}
+                            </span>
+                            {bill.totalMedicinesCost > 0 && (
+                              <span className="rounded-full bg-purple-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-purple-900">
+                                Meds: ₹{bill.totalMedicinesCost.toLocaleString("en-IN")}
                               </span>
                             )}
+                            {bill.unpricedRxCount > 0 && (
+                              <span className="rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                                {bill.unpricedRxCount} Rx price{bill.unpricedRxCount > 1 ? "s" : ""} pending
+                              </span>
+                            )}
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                appt.billSentStatus === "sent"
+                                  ? "bg-sky-100/90 text-sky-900"
+                                  : appt.billSentStatus === "failed"
+                                    ? "bg-red-100/80 text-red-800"
+                                    : "bg-black/[0.05] text-ink-soft"
+                              }`}
+                            >
+                              {appt.billSentStatus === "sent"
+                                ? "✓ Bill Sent to Patient"
+                                : appt.billSentStatus === "failed"
+                                  ? "✕ Bill Send Failed"
+                                  : "Bill Not Sent"}
+                            </span>
                           </div>
                           <h2 className="text-lg font-semibold text-ink">
                             {appt.fullName}{" "}
@@ -436,14 +576,26 @@ export function PharmacyPortal() {
                           </p>
                         </div>
 
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-2 rounded-full bg-white/85 px-3 py-1.5 ring-1 ring-black/[0.07]">
+                            <span className="text-xs font-semibold text-ink">
+                              {appt.paymentStatus === "paid" ? "Paid" : "Mark Paid"}
+                            </span>
+                            <IosSwitch
+                              checked={appt.paymentStatus === "paid"}
+                              disabled={isBusy}
+                              onChange={(next) => handleTogglePaid(appt, next)}
+                              ariaLabel={`Toggle payment completed for ${appt.fullName}`}
+                            />
+                          </div>
+
                           <button
                             type="button"
                             onClick={() => {
                               setActionError(null);
                               setDispensingForId(isDispensing ? null : appt.id);
                             }}
-                            className="liquid-btn inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-white"
+                            className="liquid-btn inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-white transition active:scale-[0.97]"
                           >
                             {isDispensing ? (
                               <X className="h-3.5 w-3.5" />
@@ -456,29 +608,152 @@ export function PharmacyPortal() {
                           <Link
                             href={`/reception/print/${encodeURIComponent(appt.id)}?type=invoice`}
                             target="_blank"
-                            className="liquid-pill inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-ink"
+                            title="Optional printout"
+                            className="liquid-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-ink transition active:scale-[0.97]"
                           >
-                            <Receipt className="h-3.5 w-3.5 text-emerald-700" />
-                            Print Bill
+                            <Receipt className="h-3.5 w-3.5 text-ink-soft" />
+                            Print (Optional)
                           </Link>
                         </div>
                       </div>
 
-                      {/* Doctor Prescribed Medicines (Read-Only Reference for Pharmacy) */}
-                      <div className="mt-4 rounded-2xl bg-purple-50/70 p-3.5">
-                        <p className="flex items-center gap-1.5 text-xs font-semibold text-purple-950">
-                          <Pill className="h-3.5 w-3.5 text-purple-700" />
-                          Doctor&apos;s Prescription ({rxList.length})
-                        </p>
+                      {billNotice && billNotice.caseId === appt.id && (
+                        <div
+                          className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-xs font-medium ${
+                            billNotice.ok
+                              ? "bg-emerald-50 text-emerald-800"
+                              : "bg-amber-50 text-amber-900"
+                          }`}
+                        >
+                          <span>
+                            {billNotice.ok ? "✓ " : "! "}
+                            {billNotice.text}
+                          </span>
+                          {!billNotice.ok && billNotice.fallbackUrl && (
+                            <a
+                              href={billNotice.fallbackUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-semibold text-emerald-800 hover:underline"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" />
+                              Send via WhatsApp Web
+                            </a>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Doctor Prescribed Medicines with Pharmacy Price Entry (Added Automatically to Total Bill) */}
+                      <div className="mt-4 rounded-2xl bg-purple-50/70 p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="flex items-center gap-1.5 text-xs font-semibold text-purple-950">
+                            <Pill className="h-3.5 w-3.5 text-purple-700" />
+                            Doctor&apos;s Prescribed Medicines ({rxList.length})
+                            {bill.prescribedMedTotal > 0 && (
+                              <span className="ml-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-purple-900">
+                                Subtotal: ₹{bill.prescribedMedTotal.toLocaleString("en-IN")}
+                              </span>
+                            )}
+                          </p>
+                          {rxList.length > 0 && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleSaveRxPrices(appt)}
+                              className="liquid-btn inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-medium text-white transition active:scale-[0.97] disabled:opacity-50"
+                            >
+                              <Save className="h-3 w-3" />
+                              {isBusy ? "Saving..." : "Save Rx Prices"}
+                            </button>
+                          )}
+                        </div>
+
+                        {rxSaveNotice && rxSaveNotice.caseId === appt.id && (
+                          <p className="mt-2 rounded-xl bg-emerald-50 px-3 py-1.5 text-[11px] font-medium text-emerald-800">
+                            ✓ {rxSaveNotice.text}
+                          </p>
+                        )}
+
                         {rxList.length > 0 ? (
-                          <ul className="mt-2 space-y-1 text-xs text-purple-950">
-                            {rxList.map((rx) => (
-                              <li key={rx.id}>
-                                <strong>{rx.medicine}</strong> {rx.dosage} · {rx.frequency} ·{" "}
-                                {rx.duration}
-                                {rx.instructions ? ` (${rx.instructions})` : ""}
-                              </li>
-                            ))}
+                          <ul className="mt-3 space-y-2">
+                            {rxList.map((rx) => {
+                              const draftKey = `${appt.id}:${rx.id}`;
+                              const draft = rxPriceDrafts[draftKey];
+                              const qtyVal = draft?.quantity ?? String(rx.quantity ?? 1);
+                              const priceVal =
+                                draft?.unitPrice ??
+                                (rx.unitPrice !== undefined ? String(rx.unitPrice) : "");
+                              const lineTotal =
+                                Math.max(1, Math.round(Number(qtyVal || 1))) *
+                                Math.max(0, Math.round(Number(priceVal || 0)));
+
+                              return (
+                                <li
+                                  key={rx.id}
+                                  className="flex flex-col gap-2.5 rounded-xl bg-white/95 px-3.5 py-2.5 text-xs ring-1 ring-purple-200/70 sm:flex-row sm:items-center sm:justify-between"
+                                >
+                                  <div className="min-w-0 space-y-0.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-semibold text-purple-900">
+                                        {rx.medicineType || "Tablet"}
+                                      </span>
+                                      <strong className="text-ink">{rx.medicine}</strong>
+                                      {rx.dosage && (
+                                        <span className="text-ink-soft">{rx.dosage}</span>
+                                      )}
+                                    </div>
+                                    <p className="text-[11px] text-ink-soft">
+                                      {rx.frequency} · {rx.duration}
+                                      {rx.mealTiming ? ` · ${rx.mealTiming}` : ""}
+                                      {rx.instructions ? ` (${rx.instructions})` : ""}
+                                    </p>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                    <label className="flex items-center gap-1 text-[11px] text-ink-soft">
+                                      <span>Qty</span>
+                                      <input
+                                        type="number"
+                                        min="1"
+                                        value={qtyVal}
+                                        onChange={(e) =>
+                                          setRxPriceDrafts((prev) => ({
+                                            ...prev,
+                                            [draftKey]: {
+                                              quantity: e.target.value,
+                                              unitPrice: priceVal,
+                                            },
+                                          }))
+                                        }
+                                        className="ios-input w-14 rounded-lg px-2 py-1 text-center text-xs text-ink outline-none"
+                                      />
+                                    </label>
+                                    <label className="flex items-center gap-1 text-[11px] text-ink-soft">
+                                      <span>₹/unit</span>
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        placeholder="0"
+                                        value={priceVal}
+                                        onChange={(e) =>
+                                          setRxPriceDrafts((prev) => ({
+                                            ...prev,
+                                            [draftKey]: {
+                                              quantity: qtyVal,
+                                              unitPrice: e.target.value,
+                                            },
+                                          }))
+                                        }
+                                        className="ios-input w-20 rounded-lg px-2 py-1 text-right text-xs text-ink outline-none"
+                                      />
+                                    </label>
+                                    <span className="min-w-[68px] text-right font-semibold text-ink">
+                                      ₹{lineTotal.toLocaleString("en-IN")}
+                                    </span>
+                                  </div>
+                                </li>
+                              );
+                            })}
                           </ul>
                         ) : (
                           <p className="mt-1.5 text-xs text-ink-soft">
@@ -526,7 +801,7 @@ export function PharmacyPortal() {
                       )}
 
                       {/* Inline Dispense / Sell Medicine Form */}
-                      {isDispensing && (
+                      <IosCollapse open={isDispensing}>
                         <form
                           onSubmit={(e) => handleDispenseSale(appt.id, e)}
                           className="mt-3 grid gap-2.5 rounded-2xl bg-white/90 p-4 ring-1 ring-black/[0.08] sm:grid-cols-4"
@@ -611,13 +886,13 @@ export function PharmacyPortal() {
                             <button
                               type="submit"
                               disabled={isBusy}
-                              className="liquid-btn rounded-full px-5 py-2 text-xs font-medium text-white disabled:opacity-50"
+                              className="liquid-btn rounded-full px-5 py-2 text-xs font-medium text-white transition active:scale-[0.97] disabled:opacity-50"
                             >
                               {isBusy ? "Saving..." : "Add to Patient Bill"}
                             </button>
                           </div>
                         </form>
-                      )}
+                      </IosCollapse>
                     </article>
                   );
                 })}
@@ -625,6 +900,7 @@ export function PharmacyPortal() {
             )}
           </div>
         )}
+        </IosTabTransition>
       </main>
     </div>
   );

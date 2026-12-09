@@ -35,6 +35,8 @@ const VALID_METHODS: PaymentMethod[] = ["cash", "upi", "card", "insurance"];
 
 interface PatchBody {
   status?: AppointmentStatus;
+  serviceTitle?: string;
+  customIssue?: string;
   confirmedDate?: string;
   confirmedTime?: string;
   clinicNotes?: string;
@@ -114,6 +116,10 @@ export async function PATCH(
 
     const result = await updateAppointment(id, {
       status: body.status,
+      serviceTitle:
+        body.serviceTitle !== undefined ? body.serviceTitle.trim() : undefined,
+      customIssue:
+        body.customIssue !== undefined ? body.customIssue.trim() : undefined,
       confirmedDate: body.confirmedDate !== undefined ? body.confirmedDate.trim() : undefined,
       confirmedTime: body.confirmedTime !== undefined ? body.confirmedTime.trim() : undefined,
       clinicNotes: body.clinicNotes !== undefined ? body.clinicNotes.trim() : undefined,

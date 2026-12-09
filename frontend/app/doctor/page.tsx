@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { DoctorPortal } from "@/app/components/clinic/DoctorPortal";
 
 export const metadata: Metadata = {
-  title: "Doctor Portal | Dental Clinic Dharmapuri",
-  description: "Doctor portal for managing patients, cases, and prescriptions.",
+  title: "Doctor | Dental Clinic Dharmapuri",
+  description: "Doctor workspace for managing patients, cases, prescriptions, and revenue.",
   robots: { index: false, follow: false },
 };
 

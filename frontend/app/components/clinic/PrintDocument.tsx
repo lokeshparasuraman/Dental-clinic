@@ -9,6 +9,7 @@ import Link from "next/link";
 import { ArrowLeft, FileText, Printer, Receipt } from "lucide-react";
 import type { StoredAppointment } from "../../lib/appointmentsStore";
 import type { ClinicSettings } from "../../lib/settingsStore";
+import { calculateCaseBill } from "../../lib/billingSummary";
 
 interface PrintDocumentProps {
   appointment: StoredAppointment;
@@ -34,18 +35,11 @@ export function PrintDocument({
   const doctorReg = matchedDoctor?.registrationNo || "";
   const doctorSpec = matchedDoctor?.specialty || "";
 
-  const medTotal = (appointment.pharmacySales ?? []).reduce((s, m) => s + m.total, 0);
-  const treatmentCost = appointment.treatmentFee ?? appointment.basePrice;
-  const totalFee = treatmentCost + medTotal;
-  const amountPaid =
-    appointment.payments && appointment.payments.length > 0
-      ? appointment.payments.reduce((s, p) => s + p.amount, 0)
-      : appointment.amountPaid !== undefined
-        ? appointment.amountPaid
-        : appointment.paymentStatus === "paid"
-          ? totalFee
-          : 0;
-  const balanceDue = Math.max(0, totalFee - amountPaid);
+  const bill = calculateCaseBill(appointment);
+  const treatmentCost = bill.treatmentFee;
+  const totalFee = bill.grandTotal;
+  const isPaid = appointment.paymentStatus === "paid";
+  const latestPayment = appointment.payments?.[appointment.payments.length - 1];
 
   const affectedTeeth = Object.entries(appointment.dentalChart ?? {}).filter(
     ([, cond]) => cond && cond !== "healthy"
@@ -56,10 +50,13 @@ export function PrintDocument({
     structuredMeds.length > 0
       ? structuredMeds.map((m) =>
           [
+            m.medicineType ? `[${m.medicineType}]` : "",
             m.medicine,
             m.dosage,
             m.frequency,
+            m.mealTiming || "",
             m.duration,
+            m.purpose ? `Use: ${m.purpose}` : "",
             m.instructions ? `(${m.instructions})` : "",
           ]
             .filter(Boolean)
@@ -85,7 +82,7 @@ export function PrintDocument({
           className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-medium text-ink shadow-xs ring-1 ring-black/10 hover:bg-zinc-50"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to {docType === "invoice" ? "Pharmacy & Billing" : "Reception Portal"}
+          Back to {docType === "invoice" ? "Pharmacy & Billing" : "Reception"}
         </Link>
 
         <div className="flex items-center gap-2">
@@ -108,7 +105,7 @@ export function PrintDocument({
               }`}
             >
               <Receipt className="h-3.5 w-3.5" />
-              Bill / Receipt
+              Bill + Prescription
             </button>
           </div>
 
@@ -147,7 +144,7 @@ export function PrintDocument({
 
           <div className="text-right">
             <span className="inline-block rounded-lg bg-ink px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white">
-              {docType === "rx" ? "Dental Prescription" : "Tax Invoice / Receipt"}
+              {docType === "rx" ? "Dental Prescription" : "Medical Bill & Prescription"}
             </span>
             <p className="mt-2 text-xs font-medium text-ink">
               {docType === "rx"
@@ -300,11 +297,31 @@ export function PrintDocument({
                     ₹{treatmentCost.toLocaleString("en-IN")}
                   </td>
                 </tr>
+                {bill.prescribedItems.map((rx) => (
+                  <tr key={rx.id}>
+                    <td className="py-3">
+                      <p className="font-medium text-ink">
+                        [{rx.medicineType}] {rx.medicine}
+                        {rx.dosage ? ` (${rx.dosage})` : ""} × {rx.quantity}
+                      </p>
+                      <p className="text-xs text-ink-soft">
+                        {rx.isPriced
+                          ? `Prescribed Medicine · ₹${rx.unitPrice.toLocaleString("en-IN")} each`
+                          : `Prescribed Medicine · Price pending`}
+                      </p>
+                    </td>
+                    <td className="py-3 text-right font-semibold text-ink">
+                      {rx.isPriced
+                        ? `₹${rx.totalPrice.toLocaleString("en-IN")}`
+                        : "—"}
+                    </td>
+                  </tr>
+                ))}
                 {(appointment.pharmacySales ?? []).map((sale) => (
                   <tr key={sale.id}>
                     <td className="py-3">
                       <p className="font-medium text-ink">
-                        Pharmacy: {sale.medicineName} × {sale.quantity}
+                        Pharmacy Counter: {sale.medicineName} × {sale.quantity}
                       </p>
                       <p className="text-xs text-ink-soft">
                         ₹{sale.unitPrice.toLocaleString("en-IN")} each
@@ -320,34 +337,67 @@ export function PrintDocument({
             </table>
 
             <div className="ml-auto max-w-xs space-y-2 rounded-xl bg-zinc-50 p-4 text-xs print:border print:border-zinc-200 print:bg-transparent">
-              <div className="flex justify-between">
-                <span className="text-ink-soft">Total Treatment Fee</span>
-                <span className="font-semibold text-ink">
-                  ₹{totalFee.toLocaleString("en-IN")}
-                </span>
+              <div className="flex justify-between text-sm font-bold text-ink">
+                <span>Total Bill</span>
+                <span>₹{totalFee.toLocaleString("en-IN")}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-ink-soft">Amount Paid</span>
-                <span className="font-semibold text-emerald-700">
-                  ₹{amountPaid.toLocaleString("en-IN")}
-                </span>
-              </div>
-              <div className="flex justify-between border-t border-zinc-200 pt-2 text-sm font-bold text-ink">
-                <span>Balance Due</span>
-                <span>₹{balanceDue.toLocaleString("en-IN")}</span>
-              </div>
-              <div className="flex justify-between pt-1 text-[11px] text-ink-soft">
-                <span>Payment Mode</span>
-                <span className="uppercase font-medium text-ink">
-                  {appointment.paymentMethod || "Cash / UPI"}
+              <div className="flex justify-between border-t border-zinc-200 pt-2 text-[11px] text-ink-soft">
+                <span>Payment Status</span>
+                <span
+                  className={`font-semibold uppercase ${
+                    isPaid ? "text-emerald-700" : "text-amber-700"
+                  }`}
+                >
+                  {isPaid ? "Payment Completed (Paid)" : "Pending Payment"}
                 </span>
               </div>
               <div className="flex justify-between text-[11px] text-ink-soft">
-                <span>Status</span>
-                <span className="uppercase font-semibold text-ink">
-                  {appointment.paymentStatus || "unpaid"}
+                <span>Payment Mode</span>
+                <span className="font-medium uppercase text-ink">
+                  {appointment.paymentMethod || "Cash / UPI"}
                 </span>
               </div>
+              {latestPayment && (
+                <div className="flex justify-between text-[11px] text-ink-soft">
+                  <span>Paid Date &amp; Time</span>
+                  <span className="font-medium text-ink">
+                    {new Intl.DateTimeFormat("en-IN", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    }).format(new Date(latestPayment.recordedAt))}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Doctor's Prescription Included on Pharmacy Bill */}
+            <div className="rounded-xl border border-zinc-200 p-4">
+              <div className="flex items-center justify-between">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-soft">
+                  Doctor&apos;s Prescription (℞)
+                </p>
+                {appointment.revisitDate && (
+                  <p className="text-[11px] font-semibold text-orange-800">
+                    Next Re-visit: {appointment.revisitDate}
+                  </p>
+                )}
+              </div>
+              {medLines.length > 0 ? (
+                <ol className="mt-2.5 list-decimal space-y-1.5 pl-5 text-xs text-ink">
+                  {medLines.map((line, idx) => (
+                    <li key={idx} className="leading-relaxed">
+                      {line}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="mt-2 text-xs italic text-ink-soft">
+                  No oral medications prescribed for this visit.
+                </p>
+              )}
             </div>
 
             {appointment.payments && appointment.payments.length > 0 && (
