@@ -1,155 +1,201 @@
-# Dental Clinic — Modern Landing Page & Automation-Ready Booking App
+# Dental Clinic Dharmapuri — Full-Stack Dental Hospital Web Suite
 
-A responsive, iOS Liquid Glass inspired dental clinic website built with **Next.js 16 (App Router)**, **React 19**, **Tailwind CSS v4**, and **Framer Motion**. Designed with crisp Apple-grade typography (`SF Pro` + `Inter`), categorized treatments with transparent Tamil Nadu INR base pricing, zero-reload navigation, and a webhook-ready appointment booking API.
+A complete, Apple iOS Liquid Glass–inspired full-stack dental hospital platform built with **Next.js 16 (App Router)**, **React 19**, **Tailwind CSS v4**, **Framer Motion**, and a standalone **Node.js + SQLite (`node:sqlite`)** offline backend.
 
----
+Designed for real dental clinic & hospital workflows with **four strictly separated portals**:
 
-## Tech Stack
-
-| Layer | Technology | Purpose |
-| --- | --- | --- |
-| **Framework** | Next.js `16.2.12` (App Router + Turbopack) | SSR/SSG pages, API route handlers, font optimization |
-| **UI Library** | React `19.2.4` + TypeScript `5` | Strongly typed modular components and hooks |
-| **Styling** | Tailwind CSS `4` (`@tailwindcss/postcss`) | Utility styling + custom Liquid Glass CSS tokens |
-| **Animations** | Framer Motion `12.43` | GPU-accelerated transitions & segmented tab spring physics |
-| **Icons** | Lucide React `1.28` + Custom SVG | UI icons + handcrafted iOS-squircle dental brand mark |
-| **Typography** | `SF Pro Display / Text` → `Inter` (variable) | Native Apple fonts on macOS/iOS, razor-sharp Inter on Windows/Linux |
+| Portal | Route | Default Passcode | Purpose |
+| --- | --- | --- | --- |
+| **Patient Website** | `/` | Public | Treatments with preview images, custom problem booking, WhatsApp & optional Calendly handoff, Dharmapuri map |
+| **Reception Portal** | `/reception` | `dharmapuri2026` | Live case queue (date/time sorted), walk-in registration, 8 clinical statuses, 32-tooth FDI dental chart, doctor/chair schedule, re-visits, patients lookup, clinic settings, Print Rx |
+| **Doctor Portal** | `/doctor` | `doctor2026` | Exclusive doctor-only medication CRUD (`add`/`edit`/`delete` prescriptions), full Patients Registry CRUD (`PT-XXXX`), Print Rx |
+| **Pharmacy & Billing** | `/pharmacy` | `pharmacy2026` | Medicine counter (dispense catalog or custom medicines), per-patient Billing & Payments ledger (UPI/Cash/Card/Insurance), Revenue analytics, Excel/CSV export, Print GST Bill |
 
 ---
 
-## Key Features
-
-- **iOS Liquid Glass Design System**: Translucent frosted-glass surfaces (`.liquid-glass`, `.liquid-pill`, `.liquid-dark`, `.liquid-btn`) layered over a seamless viewport-locked ambient glow (`body::before`).
-- **Categorized Treatments & INR Base Pricing**: 8 treatments across 4 categories (**Preventive**, **Cosmetic**, **Restorative**, **Family & Urgent**) with standard Tamil Nadu market base fees in INR (`₹`) and condition notes.
-- **Zero-Reload In-Page Navigation**:
-  - Header, Hero, Services, and Footer links scroll smoothly in place without reloading the page.
-  - Clicking **Privacy Policy** or **Terms of Service** opens an in-page Liquid Glass modal so Google Maps and form state stay mounted underneath.
-  - Clicking the **Dental Clinic** logo or refreshing the browser reloads cleanly at the top of `/`.
-- **Automation-Ready Booking Pipeline**: Submitting the booking form calls `POST /api/appointments`, returns a unique reference ID (`DC-XXXXXX`), offers a pre-filled WhatsApp handoff, and dispatches a structured JSON event to any external webhook (n8n, Make, Zapier, GoHighLevel, or a custom CRM).
-
----
-
-## Project Structure
+## Project Architecture (`frontend/` + `backend/`)
 
 ```text
 dental-clinic-landing-page/
-├── .env.example                    # Optional webhook & public clinic env variables
-├── next.config.ts                  # Next.js config (`devIndicators: false`)
-├── public/
-│   └── studio-hero.jpg             # Architectural dental studio hero image
-└── app/
-    ├── globals.css                 # Design tokens, typography, Liquid Glass utilities
-    ├── icon.svg                    # Browser tab favicon (iOS squircle dental mark)
-    ├── layout.tsx                  # Root layout, Inter variable font, metadata
-    ├── page.tsx                    # Main landing page section composition
-    ├── privacy/page.tsx            # Standalone /privacy route
-    ├── terms/page.tsx              # Standalone /terms route
-    ├── api/
-    │   └── appointments/
-    │       └── route.ts            # POST /api/appointments validation & webhook dispatch
-    ├── lib/
-    │   ├── site.ts                 # Clinic info, hours, nav links, buildWhatsAppUrl()
-    │   ├── services.ts             # Treatment categories, INR base prices, formatBasePrice()
-    │   ├── legal.ts                # Single-source Privacy Policy & Terms copy
-    │   └── automation.ts           # Outbound webhook dispatcher & reference ID generator
-    └── components/
-        ├── BrandLogo.tsx           # Handcrafted SVG brand mark (collision-safe via useId)
-        ├── ui/
-        │   ├── SectionLink.tsx     # Zero-reload smooth scroll anchor link
-        │   ├── LegalModal.tsx      # In-page Liquid Glass modal for Privacy & Terms
-        │   └── LegalPage.tsx       # Layout shell for standalone /privacy & /terms pages
-        └── sections/
-            ├── Header.tsx          # Fixed floating Liquid Glass pill nav & mobile drawer
-            ├── Hero.tsx            # Above-the-fold hero, studio image, metrics bar
-            ├── Services.tsx        # Category tabs, treatment cards, INR base pricing
-            ├── WhyChooseUs.tsx     # Dark obsidian Liquid Glass practice highlights
-            ├── Testimonials.tsx    # Patient reviews grid
-            ├── FAQ.tsx             # Expandable FAQ accordion & front-desk shortcuts
-            ├── Appointment.tsx     # Interactive booking form & confirmation view
-            ├── ContactAndLocation.tsx # Hours, contact cards, embedded Google Map
-            └── Footer.tsx          # Footer nav, contact links, legal modal triggers
+├── package.json                        # Root orchestrator scripts (dev, backend, build, lint)
+├── .gitignore
+├── README.md
+├── backend/                            # Standalone Offline SQLite Server (port 4000)
+│   ├── package.json
+│   ├── db.mjs                          # SQLite (`node:sqlite`) schema & queries (`patients`, `appointments`)
+│   ├── server.mjs                      # Zero-dependency REST API (`GET/POST/PATCH/DELETE`)
+│   ├── seed.mjs                        # Seeds 5 Dharmapuri test patients & 5 realistic cases
+│   ├── clinic.db                       # SQLite database file (created on seed/start)
+│   └── README.md
+└── frontend/                           # Next.js 16 App Router Frontend + API Routes (port 3000)
+    ├── .env.example                    # Documented environment variables
+    ├── .env.local                      # Local runtime config (connects frontend -> backend)
+    ├── next.config.ts                  # HTTPS HSTS & security headers
+    ├── proxy.ts                        # Automatic HTTP -> HTTPS redirect in production
+    ├── eslint.config.mjs               # ESLint 9 native flat config for Next.js 16
+    ├── public/images/                  # Tamil Nadu clinic hero, 8 treatment previews, 4 smile portraits
+    └── app/
+        ├── page.tsx                    # Public Patient Website (`/`)
+        ├── reception/
+        │   ├── page.tsx                # Reception Portal (`/reception`)
+        │   └── print/[id]/page.tsx     # A4 Printable Prescription (Rx) & GST Invoice/Receipt
+        ├── doctor/page.tsx             # Doctor Portal (`/doctor`)
+        ├── pharmacy/page.tsx           # Pharmacy & Billing Portal (`/pharmacy`)
+        ├── api/
+        │   ├── appointments/           # Public POST booking + protected GET/PATCH cases
+        │   ├── clinic/
+        │   │   ├── auth/route.ts       # Independent scrypt auth & password rotation
+        │   │   ├── settings/route.ts   # White-label hospital settings (`GET/PUT`)
+        │   │   └── payments/[id]/      # Pharmacy-only payment installments (`POST/DELETE`)
+        │   ├── doctor/
+        │   │   ├── medications/[id]/   # Doctor-only prescription CRUD (`POST/PUT/DELETE`)
+        │   │   └── patients/           # Doctor-only Patients Registry CRUD (`GET/POST/PATCH/DELETE`)
+        │   └── pharmacy/
+        │       └── sales/[id]/         # Pharmacy-only medicine dispensing (`POST/DELETE`)
+        ├── lib/
+        │   ├── clinicAuth.ts           # Salted `scrypt` password hashing + 3 separate HttpOnly cookies
+        │   ├── appointmentsStore.ts    # Case storage synced with `backend/` + local JSON fallback
+        │   ├── patientsStore.ts        # Permanent unique `PT-XXXX` Patient ID registry
+        │   ├── settingsStore.ts        # White-label clinic info, doctors, chairs & fees
+        │   ├── pharmacyCatalog.ts      # Built-in dental pharmacy medicine catalog
+        │   ├── sortCases.ts            # Chronological appointment date & time sorting
+        │   ├── services.ts             # Treatment catalog, INR base fees & custom issue support
+        │   └── site.ts                 # Dharmapuri clinic details, WhatsApp & Calendly helpers
+        └── components/
+            ├── ui/
+            │   ├── IosSelect.tsx       # Apple iOS Liquid Glass frosted popover dropdown
+            │   ├── IosSegmentedControl.tsx # Spring-animated iOS segmented pill bar
+            │   ├── LegalModal.tsx      # In-page Privacy/Terms modal
+            │   └── SectionLink.tsx     # Smooth in-page anchor scrolling
+            ├── sections/               # Patient landing page sections
+            └── clinic/
+                ├── ClinicDashboard.tsx # Reception Portal UI
+                ├── DoctorPortal.tsx    # Doctor Portal UI
+                ├── DoctorPatientsPanel.tsx # Doctor full Patient CRUD panel
+                ├── PharmacyPortal.tsx  # Pharmacy & Billing Portal UI
+                ├── BillingLedgerPanel.tsx # Per-patient installment & balance ledger
+                ├── RevenueAnalytics.tsx # Collections dashboard + Excel/CSV export
+                ├── DentalChart.tsx     # Interactive 32-tooth FDI Odontogram
+                ├── PatientsDirectory.tsx # Reception patient visit history lookup
+                ├── ScheduleAndRevisits.tsx # Multi-doctor/chair schedule & re-visits queue
+                ├── ClinicSettingsPanel.tsx # White-label settings + password rotation
+                └── PrintDocument.tsx   # A4 Print / Save PDF Rx & GST Invoice template
 ```
 
 ---
 
-## Application & Automation Workflow
-
-### 1. Patient Journey
-1. **Browse & Filter**: Visitor explores treatments by category in `Services.tsx` with transparent INR base fees (`From ₹...`) and condition notes.
-2. **Pre-Select Treatment**: Clicking **Book** on any treatment card dispatches `SELECT_SERVICE_EVENT` (`app/lib/services.ts`) and scrolls smoothly to `#appointment` with that exact treatment pre-selected.
-3. **Submit Booking**: `Appointment.tsx` sends a `POST /api/appointments` request containing patient status (`new` / `returning`), treatment ID, contact info, preferred date/time, and notes.
-4. **Server Validation & Dispatch**: `app/api/appointments/route.ts` validates required fields, resolves treatment metadata & base fee from `DENTAL_SERVICES`, generates a booking reference (`DC-XXXXXX`), and calls `dispatchAutomationEvent("appointment.requested", payload)`.
-5. **Instant Confirmation**: The UI displays the booking reference ID and a one-click **Continue on WhatsApp** button pre-filled with the appointment summary.
-
-### 2. Automation Webhook Payload
-When `AUTOMATION_WEBHOOK_URL` is configured in `.env.local`, every booking fires a `POST` request with the following JSON envelope (plus `X-Webhook-Secret` if `AUTOMATION_WEBHOOK_SECRET` is set):
-
-```json
-{
-  "event": "appointment.requested",
-  "timestamp": "2026-12-08T10:15:00.000Z",
-  "source": "dental-clinic-web",
-  "data": {
-    "referenceId": "DC-7K4M9P",
-    "fullName": "Alex Rivera",
-    "phone": "+91 98765 43210",
-    "email": "alex@example.com",
-    "serviceId": "teeth-whitening",
-    "serviceTitle": "In-Office Teeth Whitening",
-    "category": "cosmetic",
-    "basePrice": 5500,
-    "currency": "INR",
-    "preferredDate": "2026-12-12",
-    "preferredTime": "morning",
-    "patientType": "new",
-    "notes": "Mild tooth sensitivity"
-  }
-}
-```
-
-When `AUTOMATION_WEBHOOK_URL` is unset, events are cleanly logged in `local-ready` mode on the server so development works with zero external setup.
-
----
-
-## Getting Started
+## Quick Start (Local Testing)
 
 ### Prerequisites
-- **Node.js** v20+ (tested on Node v26 LTS)
+- **Node.js v22.5+** (uses built-in `node:sqlite`; tested on Node v26 LTS)
 - **npm**
 
-### Local Development
+### 1. Install Frontend Dependencies
 ```powershell
-cd dental-clinic-landing-page
-npm install
-npm run dev
+npm --prefix frontend install
 ```
-Open **http://localhost:3000** in your browser.
+*(The `backend/` folder has zero external npm dependencies.)*
 
-### Optional Environment Setup
-Copy `.env.example` to `.env.local` and fill in any values you want to connect:
+### 2. Seed the SQLite Test Database
+```powershell
+npm run backend:seed
+```
+This creates `backend/clinic.db` with **5 Dharmapuri patients (`PT-0001`–`PT-0005`)** and **5 cases** covering `pending`, `confirmed`, `medication`, `revisit`, and `completed` statuses, complete with prescriptions, 32-tooth dental charts, and payment history.
 
-```env
-AUTOMATION_WEBHOOK_URL=https://your-n8n-or-make-webhook-url
-AUTOMATION_WEBHOOK_SECRET=your-shared-secret
+### 3. Start the Backend & Frontend (2 Terminals)
 
-NEXT_PUBLIC_CLINIC_PHONE=+91 98765 43210
-NEXT_PUBLIC_CLINIC_WHATSAPP=919876543210
-NEXT_PUBLIC_CLINIC_EMAIL=hello@dentalclinic.com
+**Terminal 1 — SQLite Offline Backend (`http://localhost:4000`):**
+```powershell
+npm run backend
 ```
 
-### Scripts
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Start local Turbopack dev server on `http://localhost:3000` |
-| `npm run build` | Type-check and create an optimized production build |
-| `npm run start` | Run the production server |
-| `npm run lint` | Run ESLint across the project |
+**Terminal 2 — Next.js Frontend:**
+- **HTTPS (Recommended)**:
+  ```powershell
+  npm run dev
+  ```
+  Opens at `https://localhost:3000`.
+- **Plain HTTP (no self-signed cert prompt)**:
+  ```powershell
+  npm run dev:http
+  ```
+  Opens at `http://localhost:3000`.
 
 ---
 
-## Customization Guide
+## Running Across Multiple Clinic Computers (Clinic Wi-Fi / LAN)
 
-- **Clinic contact details, hours & map**: Edit `app/lib/site.ts` (or set `NEXT_PUBLIC_CLINIC_*` in `.env.local`).
-- **Treatments & INR base prices**: Edit `SERVICE_CATEGORIES` and `DENTAL_SERVICES` in `app/lib/services.ts`. All cards, booking dropdowns, and webhook payloads update automatically.
-- **Privacy Policy & Terms of Service**: Edit `LEGAL_DOCS` in `app/lib/legal.ts`. Updates both the in-page modal and `/privacy` + `/terms` routes.
-- **Connect CRM / WhatsApp / Calendar automation**: Point `AUTOMATION_WEBHOOK_URL` in `.env.local` to your n8n, Make, Zapier, or custom backend endpoint.
+To let Reception, Doctor rooms, and the Pharmacy counter all share the same live SQLite database on your local hospital Wi-Fi:
+
+1. Start the backend on the host computer (`npm run backend`).
+2. Start the frontend listening on all network interfaces:
+   ```powershell
+   npx --prefix frontend next dev -H 0.0.0.0
+   ```
+   *(For daily production use: `npm run build` then `npx --prefix frontend next start -H 0.0.0.0`.)*
+3. Run `ipconfig` on the host PC to find its local **IPv4 Address** (e.g. `192.168.1.15`), then open:
+   - **Reception PC**: `http://192.168.1.15:3000/reception`
+   - **Doctor Tablet / PC**: `http://192.168.1.15:3000/doctor`
+   - **Pharmacy Counter**: `http://192.168.1.15:3000/pharmacy`
+
+---
+
+## Security & Authentication Model
+
+- **Salted `scrypt` Password Hashing**: Passwords are never stored in plaintext. On first run, `frontend/app/lib/clinicAuth.ts` hashes each portal's password using Node's `crypto.scryptSync` (64-byte key + random 16-byte salt) and stores `scrypt$<salt>$<hash>` in `frontend/data/auth.json`.
+- **Three Independent Sessions**:
+  - `reception_portal_session` (`/reception`)
+  - `doctor_portal_session` (`/doctor`)
+  - `pharmacy_portal_session` (`/pharmacy`)
+  All three portals can stay logged in simultaneously in different tabs without interfering.
+- **Strict Role Boundaries**:
+  - Only **Doctors** (`/doctor`) can add, edit, or delete prescribed medications and manage the Doctor Patients registry.
+  - Only **Pharmacy** (`/pharmacy`) can dispense medicines, record/void payments, and view revenue reports.
+  - **Reception** (`/reception`) manages appointments, walk-ins, check-ins, schedules, and clinic settings.
+- **HTTPS & Security Headers**:
+  - `frontend/next.config.ts` sets `Strict-Transport-Security` (HSTS), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy`.
+  - `frontend/proxy.ts` automatically redirects `http://` to `https://` (`308`) behind production reverse proxies (Vercel, Nginx, Cloudflare).
+- **Changing Passwords**: Reception staff can rotate the Reception password directly inside `/reception` → **Settings** → **Change Reception Portal Password** (or override via `.env.local`).
+
+---
+
+## Environment Variables (`frontend/.env.local`)
+
+See [`frontend/.env.example`](frontend/.env.example) for the complete template:
+
+```env
+# Offline SQLite Backend Connection
+OFFLINE_SERVER_URL=http://localhost:4000
+OFFLINE_SERVER_APPOINTMENTS_PATH=/api/appointments
+OFFLINE_SERVER_PATIENTS_PATH=/api/patients
+OFFLINE_SERVER_API_KEY=
+
+# Portal Passcodes (hashed with salted scrypt on first boot)
+RECEPTION_PORTAL_PASSWORD=dharmapuri2026
+DOCTOR_PORTAL_PASSWORD=doctor2026
+PHARMACY_PORTAL_PASSWORD=pharmacy2026
+
+# Optional Public Clinic Overrides & Integrations
+NEXT_PUBLIC_CLINIC_PHONE=+91 98422 60450
+NEXT_PUBLIC_CLINIC_WHATSAPP=919842260450
+NEXT_PUBLIC_CLINIC_EMAIL=hello@dentalclinic.com
+NEXT_PUBLIC_CALENDLY_URL=
+
+# Optional Webhook Automation (n8n, Make, Zapier)
+AUTOMATION_WEBHOOK_URL=
+AUTOMATION_WEBHOOK_SECRET=
+```
+
+---
+
+## Root Scripts Reference
+
+| Command | Description |
+| --- | --- |
+| `npm run backend` | Start standalone SQLite backend server on `http://localhost:4000` |
+| `npm run backend:seed` | Populate `backend/clinic.db` with 5 Dharmapuri test patients & 5 cases |
+| `npm run dev` | Start Next.js frontend with local HTTPS (`https://localhost:3000`) |
+| `npm run dev:http` | Start Next.js frontend with plain HTTP (`http://localhost:3000`) |
+| `npm run build` | Type-check and build optimized production bundle |
+| `npm run start` | Run production frontend server |
+| `npm run lint` | Run ESLint 9 across `frontend/` |
