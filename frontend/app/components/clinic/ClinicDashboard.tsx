@@ -30,7 +30,6 @@ import {
   Phone,
   Pill,
   Plus,
-  RefreshCw,
   Search,
   Settings,
   Stethoscope,
@@ -293,32 +292,42 @@ export function ClinicDashboard() {
     tab: DoctorRecordViewTab;
   } | null>(null);
 
-  const loadPortalData = useCallback(async (silent = false) => {
-    if (silent) setRefreshing(true);
-    else setLoading(true);
+  const loadPortalData = useCallback(async (silent = false): Promise<boolean> => {
+    if (silent) {
+      setRefreshing(true);
+      setReminderNotice(null);
+    } else {
+      setLoading(true);
+    }
 
     try {
+      const bust = `t=${Date.now()}`;
       const [apptRes, settingsRes] = await Promise.all([
-        fetch("/api/appointments", { cache: "no-store" }),
-        fetch("/api/clinic/settings", { cache: "no-store" }),
+        fetch(`/api/appointments?${bust}`, { cache: "no-store" }),
+        fetch(`/api/clinic/settings?${bust}`, { cache: "no-store" }),
       ]);
 
       if (apptRes.status === 401) {
         setAuthenticated(false);
-        return;
+        return false;
       }
 
+      let ok = false;
       if (apptRes.ok) {
         const data = (await apptRes.json()) as {
           appointments: StoredAppointment[];
         };
         setAppointments(data.appointments ?? []);
+        ok = true;
       }
 
       if (settingsRes.ok) {
         const sData = (await settingsRes.json()) as { settings: ClinicSettings };
         setSettings(sData.settings);
       }
+      return ok;
+    } catch {
+      return false;
     } finally {
       setLoading(false);
       setRefreshing(false);

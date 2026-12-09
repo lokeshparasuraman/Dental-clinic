@@ -20,7 +20,6 @@ import {
   Pill,
   Plus,
   Receipt,
-  RefreshCw,
   Save,
   Search,
   ShoppingBag,
@@ -34,7 +33,12 @@ import { calculateCaseBill } from "../../lib/billingSummary";
 import { sortCases, type CaseSortOrder } from "../../lib/sortCases";
 import { IosSelect } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
-import { IosCollapse, IosSwitch, IosTabTransition } from "../ui/IosMotion";
+import {
+  IosCollapse,
+  IosRefreshButton,
+  IosSwitch,
+  IosTabTransition,
+} from "../ui/IosMotion";
 import { BillingLedgerPanel } from "./BillingLedgerPanel";
 import { RevenueAnalytics } from "./RevenueAnalytics";
 
@@ -194,18 +198,31 @@ export function PharmacyPortal() {
     }
   }
 
-  const loadData = useCallback(async (silent = false) => {
-    if (silent) setRefreshing(true);
-    else setLoading(true);
+  const loadData = useCallback(async (silent = false): Promise<boolean> => {
+    if (silent) {
+      setRefreshing(true);
+      setActionError(null);
+      setRxSaveNotice(null);
+      setBillNotice(null);
+      // Clear local draft overrides so refreshed Doctor prescriptions & saved prices show live
+      setRxPriceDrafts({});
+    } else {
+      setLoading(true);
+    }
     try {
-      const res = await fetch("/api/appointments", { cache: "no-store" });
+      const res = await fetch(`/api/appointments?t=${Date.now()}`, {
+        cache: "no-store",
+      });
       if (res.status === 401) {
         setAuthenticated(false);
-        return;
+        return false;
       }
-      if (!res.ok) return;
+      if (!res.ok) return false;
       const data = (await res.json()) as { appointments: StoredAppointment[] };
       setAppointments(data.appointments ?? []);
+      return true;
+    } catch {
+      return false;
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -413,15 +430,10 @@ export function PharmacyPortal() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => loadData(true)}
-              disabled={refreshing}
-              className="liquid-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-ink"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-              Refresh
-            </button>
+            <IosRefreshButton
+              refreshing={refreshing}
+              onRefresh={() => loadData(true)}
+            />
             <button
               type="button"
               onClick={handleSignOut}

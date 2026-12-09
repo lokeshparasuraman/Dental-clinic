@@ -117,7 +117,7 @@ export function IosRefreshButton({
   onRefresh,
   refreshing = false,
 }: {
-  onRefresh: () => Promise<void> | void;
+  onRefresh: () => Promise<boolean | void> | boolean | void;
   refreshing?: boolean;
 }) {
   const [spinning, setSpinning] = useState(false);
@@ -131,9 +131,13 @@ export function IosRefreshButton({
     setJustUpdated(false);
     const minSpin = new Promise((resolve) => setTimeout(resolve, 450));
     try {
-      await Promise.all([Promise.resolve(onRefresh()), minSpin]);
-      setJustUpdated(true);
-      setTimeout(() => setJustUpdated(false), 1100);
+      const [result] = await Promise.all([Promise.resolve(onRefresh()), minSpin]);
+      if (result !== false) {
+        setJustUpdated(true);
+        setTimeout(() => setJustUpdated(false), 1100);
+      }
+    } catch {
+      // Do not show "Updated" if refresh failed
     } finally {
       setSpinning(false);
     }

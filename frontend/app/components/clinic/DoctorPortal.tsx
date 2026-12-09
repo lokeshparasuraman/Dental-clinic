@@ -31,7 +31,6 @@ import {
   Moon,
   Pill,
   Plus,
-  RefreshCw,
   Save,
   Search,
   Stethoscope,
@@ -209,22 +208,36 @@ export function DoctorPortal() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const loadCases = useCallback(async (silent = false) => {
-    if (silent) setRefreshing(true);
-    else setLoading(true);
+  const loadCases = useCallback(async (silent = false): Promise<boolean> => {
+    if (silent) {
+      setRefreshing(true);
+      setActionError(null);
+    } else {
+      setLoading(true);
+    }
     try {
+      const bust = `t=${Date.now()}`;
       const [apptRes, patRes] = await Promise.all([
-        fetch("/api/appointments", { cache: "no-store" }),
-        fetch("/api/doctor/patients", { cache: "no-store" }),
+        fetch(`/api/appointments?${bust}`, { cache: "no-store" }),
+        fetch(`/api/doctor/patients?${bust}`, { cache: "no-store" }),
       ]);
+      if (apptRes.status === 401 || patRes.status === 401) {
+        setIsDoctor(false);
+        return false;
+      }
+      let ok = false;
       if (apptRes.ok) {
         const data = (await apptRes.json()) as { appointments: StoredAppointment[] };
         setAppointments(data.appointments ?? []);
+        ok = true;
       }
       if (patRes.ok) {
         const pData = (await patRes.json()) as { patients: PatientRecord[] };
         setPatients(pData.patients ?? []);
       }
+      return ok;
+    } catch {
+      return false;
     } finally {
       setLoading(false);
       setRefreshing(false);

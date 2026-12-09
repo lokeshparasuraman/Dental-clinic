@@ -21,13 +21,17 @@ import {
 import { createAppointment, listAppointments } from "@/app/lib/appointmentsStore";
 import { isClinicAuthenticated } from "@/app/lib/clinicAuth";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   if (!(await isClinicAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const data = await listAppointments();
-  return NextResponse.json(data);
+  return NextResponse.json(data, {
+    headers: { "Cache-Control": "no-store, max-age=0" },
+  });
 }
 
 interface IncomingBody {
