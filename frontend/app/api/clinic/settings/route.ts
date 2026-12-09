@@ -14,12 +14,17 @@ import {
   type ClinicSettings,
 } from "@/app/lib/settingsStore";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   if (!(await isClinicAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const settings = await readClinicSettings();
-  return NextResponse.json({ settings });
+  return NextResponse.json(
+    { settings },
+    { headers: { "Cache-Control": "no-store, max-age=0" } }
+  );
 }
 
 export async function PUT(request: Request) {

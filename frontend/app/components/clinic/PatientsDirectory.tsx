@@ -8,6 +8,8 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle, History, IndianRupee, Phone, Search } from "lucide-react";
 import type { StoredAppointment } from "../../lib/appointmentsStore";
+import type { PatientRecord } from "../../lib/patientsStore";
+import { calculateCaseBill } from "../../lib/billingSummary";
 import { parsePatientIdNumber } from "../../lib/sortCases";
 
 interface PatientSummary {
@@ -26,8 +28,10 @@ interface PatientSummary {
 
 export function PatientsDirectory({
   appointments,
+  registeredPatients = [],
 }: {
   appointments: StoredAppointment[];
+  registeredPatients?: PatientRecord[];
 }) {
   const [search, setSearch] = useState("");
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
@@ -35,16 +39,32 @@ export function PatientsDirectory({
   const patients = useMemo<PatientSummary[]>(() => {
     const map = new Map<string, PatientSummary>();
 
+    // Seed with registered patients from SQLite so patients added by Doctor appear immediately
+    for (const p of registeredPatients) {
+      const digits = p.phone.replace(/\D/g, "").slice(-10) || p.phoneKey || p.patientId;
+      map.set(digits, {
+        key: digits,
+        patientId: p.patientId,
+        name: p.fullName,
+        phone: p.phone,
+        email: p.email,
+        visits: [],
+        medicalAlerts: [...(p.medicalAlerts ?? [])],
+        totalBilled: 0,
+        totalPaid: 0,
+        balanceDue: 0,
+        lastVisit: p.updatedAt || p.createdAt,
+      });
+    }
+
     for (const appt of appointments) {
       const digits = appt.phone.replace(/\D/g, "").slice(-10) || appt.phone;
       const existing = map.get(digits);
-      const fee = appt.treatmentFee ?? appt.basePrice;
+      const fee = calculateCaseBill(appt).grandTotal;
       const paid =
-        appt.amountPaid !== undefined
-          ? appt.amountPaid
-          : appt.paymentStatus === "paid"
-            ? fee
-            : 0;
+        appt.paymentStatus === "paid"
+          ? (appt.amountPaid ?? fee)
+          : 0;
 
       if (!existing) {
         map.set(digits, {
@@ -82,7 +102,7 @@ export function PatientsDirectory({
     return Array.from(map.values()).sort(
       (a, b) => parsePatientIdNumber(a.patientId) - parsePatientIdNumber(b.patientId)
     );
-  }, [appointments]);
+  }, [appointments, registeredPatients]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

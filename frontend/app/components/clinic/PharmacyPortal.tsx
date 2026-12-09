@@ -30,6 +30,7 @@ import { BrandLogo } from "../BrandLogo";
 import type { StoredAppointment } from "../../lib/appointmentsStore";
 import { PHARMACY_CATALOG } from "../../lib/pharmacyCatalog";
 import { calculateCaseBill } from "../../lib/billingSummary";
+import { notifyClinicDataChanged, useClinicLiveSync } from "../../lib/clinicSync";
 import { sortCases, type CaseSortOrder } from "../../lib/sortCases";
 import { IosSelect } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
@@ -136,6 +137,7 @@ export function PharmacyPortal() {
       setAppointments((prev) =>
         prev.map((a) => (a.id === appt.id ? data.appointment! : a))
       );
+      notifyClinicDataChanged("pharmacy");
       const updatedBill = calculateCaseBill(data.appointment);
       setRxSaveNotice({
         caseId: appt.id,
@@ -176,6 +178,7 @@ export function PharmacyPortal() {
       setAppointments((prev) =>
         prev.map((a) => (a.id === appt.id ? data.appointment! : a))
       );
+      notifyClinicDataChanged("pharmacy");
 
       if (nextPaid && data.whatsappAutoSend) {
         if (data.whatsappAutoSend.ok) {
@@ -240,6 +243,11 @@ export function PharmacyPortal() {
       })
       .catch(() => setChecked(true));
   }, [loadData]);
+
+  // Auto-sync when Reception adds a patient or Doctor updates prescriptions
+  useClinicLiveSync(authenticated, () => {
+    void loadData(true);
+  });
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
@@ -307,6 +315,7 @@ export function PharmacyPortal() {
       setAppointments((prev) =>
         prev.map((a) => (a.id === caseId ? data.appointment : a))
       );
+      notifyClinicDataChanged("pharmacy");
       setSaleNote("");
       setQuantity("1");
       setDispensingForId(null);
@@ -476,11 +485,12 @@ export function PharmacyPortal() {
         {activeTab === "billing" && (
           <BillingLedgerPanel
             appointments={appointments}
-            onAppointmentUpdated={(updated) =>
+            onAppointmentUpdated={(updated) => {
               setAppointments((prev) =>
                 prev.map((a) => (a.id === updated.id ? updated : a))
-              )
-            }
+              );
+              notifyClinicDataChanged("pharmacy");
+            }}
           />
         )}
 

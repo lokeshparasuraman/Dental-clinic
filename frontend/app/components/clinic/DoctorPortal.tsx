@@ -49,6 +49,7 @@ import type {
   ToothCondition,
 } from "../../lib/appointmentsStore";
 import type { PatientRecord } from "../../lib/patientsStore";
+import { notifyClinicDataChanged, useClinicLiveSync } from "../../lib/clinicSync";
 import { sortCases, type CaseSortOrder } from "../../lib/sortCases";
 import { calculateCaseBill } from "../../lib/billingSummary";
 import { DoctorPatientsPanel } from "./DoctorPatientsPanel";
@@ -256,6 +257,11 @@ export function DoctorPortal() {
       .catch(() => setChecked(true));
   }, [loadCases]);
 
+  // Auto-sync when Reception adds a patient or Pharmacy updates bills/Paid toggle
+  useClinicLiveSync(isDoctor, () => {
+    void loadCases(true);
+  });
+
   async function handleDoctorLogin(e: FormEvent) {
     e.preventDefault();
     setSigningIn(true);
@@ -328,6 +334,7 @@ export function DoctorPortal() {
       setAppointments((prev) =>
         prev.map((a) => (a.id === apptId ? data.appointment : a))
       );
+      notifyClinicDataChanged("doctor");
     } finally {
       setBusyId(null);
     }
@@ -363,6 +370,7 @@ export function DoctorPortal() {
       setAppointments((prev) =>
         prev.map((a) => (a.id === apptId ? data.appointment : a))
       );
+      notifyClinicDataChanged("doctor");
       setEditingCaseId(null);
       setCaseDraft(null);
     } finally {
@@ -782,7 +790,10 @@ export function DoctorPortal() {
             <DoctorPatientsPanel
               patients={patients}
               appointments={appointments}
-              onPatientsChange={setPatients}
+              onPatientsChange={(next) => {
+                setPatients(next);
+                notifyClinicDataChanged("doctor");
+              }}
             />
           ) : (
             <>

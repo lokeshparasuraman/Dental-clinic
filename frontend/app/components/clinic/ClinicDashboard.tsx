@@ -50,6 +50,8 @@ import type {
   ToothCondition,
 } from "../../lib/appointmentsStore";
 import type { ClinicSettings } from "../../lib/settingsStore";
+import type { PatientRecord } from "../../lib/patientsStore";
+import { notifyClinicDataChanged, useClinicLiveSync } from "../../lib/clinicSync";
 import { DentalChart } from "./DentalChart";
 import { PatientsDirectory } from "./PatientsDirectory";
 import { ScheduleAndRevisits } from "./ScheduleAndRevisits";
@@ -188,6 +190,7 @@ export function ClinicDashboard() {
 
   const [activeTab, setActiveTab] = useState<PortalTab>("cases");
   const [appointments, setAppointments] = useState<StoredAppointment[]>([]);
+  const [registeredPatients, setRegisteredPatients] = useState<PatientRecord[]>([]);
   const [settings, setSettings] = useState<ClinicSettings | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -302,9 +305,10 @@ export function ClinicDashboard() {
 
     try {
       const bust = `t=${Date.now()}`;
-      const [apptRes, settingsRes] = await Promise.all([
+      const [apptRes, settingsRes, patRes] = await Promise.all([
         fetch(`/api/appointments?${bust}`, { cache: "no-store" }),
         fetch(`/api/clinic/settings?${bust}`, { cache: "no-store" }),
+        fetch(`/api/doctor/patients?${bust}`, { cache: "no-store" }),
       ]);
 
       if (apptRes.status === 401) {
@@ -324,6 +328,11 @@ export function ClinicDashboard() {
       if (settingsRes.ok) {
         const sData = (await settingsRes.json()) as { settings: ClinicSettings };
         setSettings(sData.settings);
+      }
+
+      if (patRes.ok) {
+        const pData = (await patRes.json()) as { patients: PatientRecord[] };
+        setRegisteredPatients(pData.patients ?? []);
       }
       return ok;
     } catch {
@@ -345,6 +354,11 @@ export function ClinicDashboard() {
       })
       .catch(() => setAuthChecked(true));
   }, [loadPortalData]);
+
+  // Auto-sync when Doctor or Pharmacy updates anything in another tab
+  useClinicLiveSync(authenticated, () => {
+    void loadPortalData(true);
+  });
 
   useEffect(() => {
     if (!authenticated || !settings?.autoRemindersEnabled) return;
@@ -445,6 +459,7 @@ export function ClinicDashboard() {
       });
       setWaCheckResult(null);
       setShowWalkIn(false);
+      notifyClinicDataChanged("reception");
       await loadPortalData(true);
     } catch {
       setWalkInError("Network error while saving case.");
@@ -668,7 +683,12 @@ export function ClinicDashboard() {
 
       <main className="mx-auto max-w-6xl px-5 pt-7 lg:px-6">
         <IosTabTransition tabKey={activeTab}>
-        {activeTab === "patients" && <PatientsDirectory appointments={appointments} />}
+        {activeTab === "patients" && (
+          <PatientsDirectory
+            appointments={appointments}
+            registeredPatients={registeredPatients}
+          />
+        )}
 
         {activeTab === "revisits" && settings && (
           <ScheduleAndRevisits

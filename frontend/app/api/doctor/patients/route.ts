@@ -4,9 +4,14 @@
  * - POST: creates a new patient with a permanent unique `PT-XXXX` ID
  */
 import { NextResponse } from "next/server";
-import { isDoctorPortalAuthenticated } from "@/app/lib/clinicAuth";
+import {
+  isClinicAuthenticated,
+  isDoctorPortalAuthenticated,
+} from "@/app/lib/clinicAuth";
 import { listAppointments } from "@/app/lib/appointmentsStore";
 import { createPatientRecord, listPatients } from "@/app/lib/patientsStore";
+
+export const dynamic = "force-dynamic";
 
 async function requireDoctor() {
   if (!(await isDoctorPortalAuthenticated())) {
@@ -19,13 +24,19 @@ async function requireDoctor() {
 }
 
 export async function GET() {
-  const denied = await requireDoctor();
-  if (denied) return denied;
+  // Any authenticated hospital desk (Reception, Doctor, Pharmacy) can read the synced patient registry;
+  // write/edit/delete remains strictly Doctor-only.
+  if (!(await isClinicAuthenticated())) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
-  // Ensure any existing appointments have been backfilled into patients.json
+  // Ensure any existing appointments have been backfilled into patients registry
   await listAppointments();
   const patients = await listPatients();
-  return NextResponse.json({ patients });
+  return NextResponse.json(
+    { patients },
+    { headers: { "Cache-Control": "no-store, max-age=0" } }
+  );
 }
 
 interface CreateBody {
