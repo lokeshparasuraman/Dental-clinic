@@ -1,0 +1,298 @@
+/**
+ * Persistent unique Patient ID registry with automatic SQLite backend sync.
+ *
+ * - When `OFFLINE_SERVER_URL` is configured in `.env.local` (e.g. `http://localhost:4000`),
+ *   all Patient CRUD operations (`GET`, `POST`, `PATCH`, `DELETE`) talk directly to
+ *   `${OFFLINE_SERVER_URL}${OFFLINE_SERVER_PATIENTS_PATH}` (`backend/clinic.db`).
+ * - Always keeps a local JSON backup (`data/patients.json`) if the backend server is offline.
+ */
+import { promises as fs } from "fs";
+import path from "path";
+
+export interface PatientRecord {
+  patientId: string;
+  phoneKey: string;
+  fullName: string;
+  phone: string;
+  email?: string;
+  age?: number;
+  gender?: "Male" | "Female" | "Other" | "";
+  bloodGroup?: string;
+  address?: string;
+  medicalAlerts?: string[];
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PatientInput {
+  fullName: string;
+  phone: string;
+  email?: string;
+  age?: number | null;
+  gender?: "Male" | "Female" | "Other" | "";
+  bloodGroup?: string;
+  address?: string;
+  medicalAlerts?: string[];
+  notes?: string;
+}
+
+const DATA_DIR = path.join(process.cwd(), "data");
+const PATIENTS_FILE = path.join(DATA_DIR, "patients.json");
+
+function getOfflinePatientsConfig() {
+  const baseUrl = (process.env.OFFLINE_SERVER_URL || "").trim().replace(/\/+$/, "");
+  const endpointPath = (process.env.OFFLINE_SERVER_PATIENTS_PATH || "/api/patients")
+    .trim()
+    .replace(/^([^/])/, "/$1");
+  const apiKey = (process.env.OFFLINE_SERVER_API_KEY || "").trim();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  };
+  if (apiKey) {
+    headers["Authorization"] = `Bearer ${apiKey}`;
+    headers["X-API-Key"] = apiKey;
+  }
+  return {
+    configured: Boolean(baseUrl),
+    fullUrl: baseUrl ? `${baseUrl}${endpointPath}` : "",
+    headers,
+  };
+}
+
+export function normalizePhoneKey(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : digits || phone.trim().toLowerCase();
+}
+
+export async function readPatients(): Promise<PatientRecord[]> {
+  try {
+    const raw = await fs.readFile(PATIENTS_FILE, "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PatientRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writePatients(records: PatientRecord[]): Promise<void> {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.writeFile(PATIENTS_FILE, JSON.stringify(records, null, 2), "utf8");
+}
+
+function nextPatientId(existing: PatientRecord[]): string {
+  let maxNum = 0;
+  for (const p of existing) {
+    const match = /^PT-(\d+)$/.exec(p.patientId);
+    if (match) {
+      const n = Number(match[1]);
+      if (n > maxNum) maxNum = n;
+    }
+  }
+  return `PT-${String(maxNum + 1).padStart(4, "0")}`;
+}
+
+/** Lists all registered patients (reads from SQLite backend when reachable, else local JSON). */
+export async function listPatients(): Promise<PatientRecord[]> {
+  const cfg = getOfflinePatientsConfig();
+  if (cfg.configured) {
+    try {
+      const res = await fetch(cfg.fullUrl, {
+        method: "GET",
+        headers: cfg.headers,
+        cache: "no-store",
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { patients?: PatientRecord[] };
+        if (Array.isArray(json.patients)) {
+          return json.patients;
+        }
+      }
+    } catch {
+      // Fallback to local JSON store if backend is temporarily offline
+    }
+  }
+
+  const patients = await readPatients();
+  return [...patients].sort(
+    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+  );
+}
+
+/**
+ * Resolves an existing permanent `patientId` by phone number, or registers a new
+ * patient record and returns their newly assigned `patientId`.
+ */
+export async function resolveOrCreatePatient(input: {
+  fullName: string;
+  phone: string;
+  email?: string;
+}): Promise<PatientRecord> {
+  const phoneKey = normalizePhoneKey(input.phone);
+  const patients = await readPatients();
+  const now = new Date().toISOString();
+
+  const existingIndex = patients.findIndex((p) => p.phoneKey === phoneKey);
+  if (existingIndex !== -1) {
+    const existing = patients[existingIndex];
+    const updated: PatientRecord = {
+      ...existing,
+      fullName: input.fullName || existing.fullName,
+      email: input.email || existing.email,
+      updatedAt: now,
+    };
+    patients[existingIndex] = updated;
+    await writePatients(patients);
+    return updated;
+  }
+
+  const created: PatientRecord = {
+    patientId: nextPatientId(patients),
+    phoneKey,
+    fullName: input.fullName,
+    phone: input.phone,
+    email: input.email,
+    medicalAlerts: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+  patients.push(created);
+  await writePatients(patients);
+  return created;
+}
+
+/** Creates a brand-new patient record (syncs to SQLite backend when running). */
+export async function createPatientRecord(
+  input: PatientInput
+): Promise<{ patient?: PatientRecord; error?: string }> {
+  const cfg = getOfflinePatientsConfig();
+  if (cfg.configured) {
+    try {
+      const res = await fetch(cfg.fullUrl, {
+        method: "POST",
+        headers: cfg.headers,
+        body: JSON.stringify(input),
+        signal: AbortSignal.timeout(4000),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        patient?: PatientRecord;
+        error?: string;
+      };
+      if (res.ok && data.patient) {
+        return { patient: data.patient };
+      }
+      if (res.status === 409 || res.status === 400) {
+        return { error: data.error || "Could not create patient." };
+      }
+    } catch {
+      // Fall through to local store
+    }
+  }
+
+  const phoneKey = normalizePhoneKey(input.phone);
+  const patients = await readPatients();
+  const existing = patients.find((p) => p.phoneKey === phoneKey);
+  if (existing) {
+    return {
+      error: `A patient with this phone already exists (${existing.patientId} — ${existing.fullName}).`,
+    };
+  }
+
+  const now = new Date().toISOString();
+  const created: PatientRecord = {
+    patientId: nextPatientId(patients),
+    phoneKey,
+    fullName: input.fullName.trim(),
+    phone: input.phone.trim(),
+    email: input.email?.trim() || undefined,
+    age: input.age ?? undefined,
+    gender: input.gender || undefined,
+    bloodGroup: input.bloodGroup?.trim() || undefined,
+    address: input.address?.trim() || undefined,
+    medicalAlerts: input.medicalAlerts ?? [],
+    notes: input.notes?.trim() || undefined,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  patients.push(created);
+  await writePatients(patients);
+  return { patient: created };
+}
+
+/** Updates an existing patient record by `patientId` (syncs to SQLite backend when running). */
+export async function updatePatientRecord(
+  patientId: string,
+  patch: Partial<PatientInput>
+): Promise<PatientRecord | null> {
+  const cfg = getOfflinePatientsConfig();
+  if (cfg.configured) {
+    try {
+      const res = await fetch(`${cfg.fullUrl}/${encodeURIComponent(patientId)}`, {
+        method: "PATCH",
+        headers: cfg.headers,
+        body: JSON.stringify(patch),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { patient?: PatientRecord };
+        if (data.patient) return data.patient;
+      }
+    } catch {
+      // Fall through to local store
+    }
+  }
+
+  const patients = await readPatients();
+  const index = patients.findIndex((p) => p.patientId === patientId);
+  if (index === -1) return null;
+
+  const prev = patients[index];
+  const nextPhone = patch.phone !== undefined ? patch.phone.trim() : prev.phone;
+
+  const updated: PatientRecord = {
+    ...prev,
+    ...(patch.fullName !== undefined ? { fullName: patch.fullName.trim() } : {}),
+    phone: nextPhone,
+    phoneKey: normalizePhoneKey(nextPhone),
+    ...(patch.email !== undefined ? { email: patch.email.trim() || undefined } : {}),
+    ...(patch.age !== undefined ? { age: patch.age === null ? undefined : patch.age } : {}),
+    ...(patch.gender !== undefined ? { gender: patch.gender || undefined } : {}),
+    ...(patch.bloodGroup !== undefined
+      ? { bloodGroup: patch.bloodGroup.trim() || undefined }
+      : {}),
+    ...(patch.address !== undefined ? { address: patch.address.trim() || undefined } : {}),
+    ...(patch.medicalAlerts !== undefined ? { medicalAlerts: patch.medicalAlerts } : {}),
+    ...(patch.notes !== undefined ? { notes: patch.notes.trim() || undefined } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+
+  patients[index] = updated;
+  await writePatients(patients);
+  return updated;
+}
+
+/** Deletes a patient record by `patientId` (syncs to SQLite backend when running). */
+export async function deletePatientRecord(patientId: string): Promise<boolean> {
+  const cfg = getOfflinePatientsConfig();
+  if (cfg.configured) {
+    try {
+      const res = await fetch(`${cfg.fullUrl}/${encodeURIComponent(patientId)}`, {
+        method: "DELETE",
+        headers: cfg.headers,
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) return true;
+    } catch {
+      // Fall through to local store
+    }
+  }
+
+  const patients = await readPatients();
+  const next = patients.filter((p) => p.patientId !== patientId);
+  if (next.length === patients.length) return false;
+  await writePatients(next);
+  return true;
+}

@@ -1,0 +1,11 @@
+{
+  "name": "dental-clinic-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone offline SQLite backend server for Dental Clinic Dharmapuri",
+  "scripts": {
+    "start": "node server.mjs",
+    "seed": "node seed.mjs"
+  }
+}

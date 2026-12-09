@@ -1,17 +1,22 @@
 # Dependencies
-/node_modules
-/.pnp
+node_modules/
+.pnp
 .pnp.*
 
 # Next.js build & cache
-/.next/
-/out/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/next-env.d.ts
+*.tsbuildinfo
 
-# Local environment secrets
+# Local secrets, certificates & databases
 .env*.local
+frontend/.env*.local
+frontend/data/
+frontend/certificates/
+backend/clinic.db*
 
 # Logs & OS files
 npm-debug.log*
 .DS_Store
-*.tsbuildinfo
-next-env.d.ts

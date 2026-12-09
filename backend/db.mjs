@@ -1,0 +1,276 @@
+/**
+ * SQLite database layer (`backend/clinic.db`) using Node's built-in `node:sqlite`.
+ * Stores both `patients` (with permanent unique `PT-XXXX` IDs) and `appointments`
+ * (including structured prescriptions, 32-tooth dental charts, payment ledgers, and history).
+ */
+import path from "path";
+import { fileURLToPath } from "url";
+import { DatabaseSync } from "node:sqlite";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const DB_PATH = path.join(__dirname, "clinic.db");
+
+export const db = new DatabaseSync(DB_PATH);
+
+// Enable WAL mode and foreign keys for reliable concurrent clinic reads/writes
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
+
+  CREATE TABLE IF NOT EXISTS patients (
+    patientId TEXT PRIMARY KEY,
+    phoneKey TEXT UNIQUE NOT NULL,
+    fullName TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    email TEXT,
+    age INTEGER,
+    gender TEXT,
+    bloodGroup TEXT,
+    address TEXT,
+    medicalAlerts TEXT DEFAULT '[]',
+    notes TEXT,
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS appointments (
+    id TEXT PRIMARY KEY,
+    referenceId TEXT UNIQUE NOT NULL,
+    patientId TEXT NOT NULL,
+    fullName TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    email TEXT,
+    serviceId TEXT NOT NULL,
+    serviceTitle TEXT NOT NULL,
+    customIssue TEXT,
+    category TEXT NOT NULL,
+    basePrice INTEGER NOT NULL DEFAULT 500,
+    currency TEXT NOT NULL DEFAULT 'INR',
+    preferredDate TEXT,
+    preferredTime TEXT DEFAULT 'flexible',
+    patientType TEXT DEFAULT 'new',
+    notes TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    confirmedDate TEXT,
+    confirmedTime TEXT,
+    clinicNotes TEXT,
+    assignedDoctor TEXT,
+    assignedChair TEXT,
+    diagnosis TEXT,
+    medications TEXT,
+    prescriptions TEXT DEFAULT '[]',
+    revisitDate TEXT,
+    revisitReason TEXT,
+    treatmentFee INTEGER,
+    amountPaid INTEGER,
+    paymentStatus TEXT DEFAULT 'unpaid',
+    paymentMethod TEXT,
+    payments TEXT DEFAULT '[]',
+    medicalAlerts TEXT DEFAULT '[]',
+    dentalChart TEXT DEFAULT '{}',
+    caseHistory TEXT DEFAULT '[]',
+    calendlyUrl TEXT,
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL
+  );
+`);
+
+export function normalizePhoneKey(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : digits || String(phone || "").trim().toLowerCase();
+}
+
+function safeJsonParse(raw, fallback) {
+  try {
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function hydratePatient(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    email: row.email || undefined,
+    age: row.age ?? undefined,
+    gender: row.gender || undefined,
+    bloodGroup: row.bloodGroup || undefined,
+    address: row.address || undefined,
+    notes: row.notes || undefined,
+    medicalAlerts: safeJsonParse(row.medicalAlerts, []),
+  };
+}
+
+export function hydrateAppointment(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    email: row.email || undefined,
+    customIssue: row.customIssue || undefined,
+    preferredDate: row.preferredDate || undefined,
+    notes: row.notes || undefined,
+    confirmedDate: row.confirmedDate || undefined,
+    confirmedTime: row.confirmedTime || undefined,
+    clinicNotes: row.clinicNotes || undefined,
+    assignedDoctor: row.assignedDoctor || undefined,
+    assignedChair: row.assignedChair || undefined,
+    diagnosis: row.diagnosis || undefined,
+    medications: row.medications || undefined,
+    revisitDate: row.revisitDate || undefined,
+    revisitReason: row.revisitReason || undefined,
+    treatmentFee: row.treatmentFee ?? undefined,
+    amountPaid: row.amountPaid ?? undefined,
+    paymentMethod: row.paymentMethod || undefined,
+    calendlyUrl: row.calendlyUrl || null,
+    prescriptions: safeJsonParse(row.prescriptions, []),
+    payments: safeJsonParse(row.payments, []),
+    medicalAlerts: safeJsonParse(row.medicalAlerts, []),
+    dentalChart: safeJsonParse(row.dentalChart, {}),
+    caseHistory: safeJsonParse(row.caseHistory, []),
+  };
+}
+
+function getNextPatientId() {
+  const rows = db.prepare("SELECT patientId FROM patients").all();
+  let max = 0;
+  for (const r of rows) {
+    const m = /^PT-(\d+)$/.exec(r.patientId);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `PT-${String(max + 1).padStart(4, "0")}`;
+}
+
+export function upsertPatientByPhone({ fullName, phone, email, patientId }) {
+  const phoneKey = normalizePhoneKey(phone);
+  const existing = db
+    .prepare("SELECT * FROM patients WHERE phoneKey = ?")
+    .get(phoneKey);
+  const now = new Date().toISOString();
+
+  if (existing) {
+    db.prepare(
+      "UPDATE patients SET fullName = ?, email = COALESCE(?, email), updatedAt = ? WHERE patientId = ?"
+    ).run(fullName || existing.fullName, email || null, now, existing.patientId);
+    return hydratePatient(
+      db.prepare("SELECT * FROM patients WHERE patientId = ?").get(existing.patientId)
+    );
+  }
+
+  const assignedId = patientId || getNextPatientId();
+  db.prepare(
+    `INSERT INTO patients (patientId, phoneKey, fullName, phone, email, medicalAlerts, createdAt, updatedAt)
+     VALUES (?, ?, ?, ?, ?, '[]', ?, ?)`
+  ).run(assignedId, phoneKey, fullName, phone, email || null, now, now);
+
+  return hydratePatient(
+    db.prepare("SELECT * FROM patients WHERE patientId = ?").get(assignedId)
+  );
+}
+
+export function listAllAppointments() {
+  const rows = db
+    .prepare("SELECT * FROM appointments ORDER BY createdAt DESC")
+    .all();
+  return rows.map(hydrateAppointment);
+}
+
+export function insertAppointment(record) {
+  const patient = upsertPatientByPhone({
+    fullName: record.fullName,
+    phone: record.phone,
+    email: record.email,
+    patientId: record.patientId,
+  });
+
+  const now = new Date().toISOString();
+  const id = record.id || record.referenceId;
+  const referenceId = record.referenceId || id;
+
+  db.prepare(
+    `INSERT OR REPLACE INTO appointments (
+      id, referenceId, patientId, fullName, phone, email,
+      serviceId, serviceTitle, customIssue, category, basePrice, currency,
+      preferredDate, preferredTime, patientType, notes,
+      status, confirmedDate, confirmedTime, clinicNotes,
+      assignedDoctor, assignedChair, diagnosis, medications, prescriptions,
+      revisitDate, revisitReason, treatmentFee, amountPaid,
+      paymentStatus, paymentMethod, payments, medicalAlerts, dentalChart,
+      caseHistory, calendlyUrl, createdAt, updatedAt
+    ) VALUES (
+      ?, ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?, ?,
+      ?, ?, ?, ?,
+      ?, ?, ?, ?,
+      ?, ?, ?, ?, ?,
+      ?, ?, ?, ?,
+      ?, ?, ?, ?, ?,
+      ?, ?, ?, ?
+    )`
+  ).run(
+    id,
+    referenceId,
+    patient.patientId,
+    record.fullName,
+    record.phone,
+    record.email || null,
+    record.serviceId || "exam-cleaning",
+    record.serviceTitle || "Dental Consultation",
+    record.customIssue || null,
+    record.category || "preventive",
+    Number(record.basePrice ?? 500),
+    record.currency || "INR",
+    record.preferredDate || null,
+    record.preferredTime || "flexible",
+    record.patientType || "new",
+    record.notes || null,
+    record.status || "pending",
+    record.confirmedDate || null,
+    record.confirmedTime || null,
+    record.clinicNotes || null,
+    record.assignedDoctor || null,
+    record.assignedChair || null,
+    record.diagnosis || null,
+    record.medications || null,
+    JSON.stringify(record.prescriptions ?? []),
+    record.revisitDate || null,
+    record.revisitReason || null,
+    record.treatmentFee ?? null,
+    record.amountPaid ?? null,
+    record.paymentStatus || "unpaid",
+    record.paymentMethod || null,
+    JSON.stringify(record.payments ?? []),
+    JSON.stringify(record.medicalAlerts ?? []),
+    JSON.stringify(record.dentalChart ?? {}),
+    JSON.stringify(record.caseHistory ?? []),
+    record.calendlyUrl || null,
+    record.createdAt || now,
+    record.updatedAt || now
+  );
+
+  return hydrateAppointment(
+    db.prepare("SELECT * FROM appointments WHERE id = ?").get(id)
+  );
+}
+
+export function patchAppointmentById(id, patch) {
+  const row = db
+    .prepare("SELECT * FROM appointments WHERE id = ? OR referenceId = ?")
+    .get(id, id);
+  if (!row) return null;
+
+  const current = hydrateAppointment(row);
+  const merged = {
+    ...current,
+    ...patch,
+    updatedAt: new Date().toISOString(),
+  };
+  return insertAppointment(merged);
+}
+
+export function listAllPatients() {
+  return db
+    .prepare("SELECT * FROM patients ORDER BY updatedAt DESC")
+    .all()
+    .map(hydratePatient);
+}

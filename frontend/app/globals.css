@@ -1,0 +1,159 @@
+/**
+ * Global design tokens, Apple-grade typography (SF Pro on Apple devices,
+ * Inter variable font on Windows/Linux), and Liquid Glass utility classes.
+ *
+ * Note: Avoid `transform: translateZ(0)` or persistent `will-change: transform`
+ * on text-bearing cards so Windows ClearType subpixel rendering stays razor-sharp.
+ */
+@import "tailwindcss";
+
+:root {
+  --bg: #f5f6f8;
+  --ink: #1d1d1f;
+  --ink-soft: #515154;
+  --accent: #0071e3;
+  --dark-bg: #090b10;
+}
+
+html {
+  overflow-x: clip;
+  text-rendering: optimizeLegibility;
+}
+
+/* Keeps anchored sections clear of the fixed floating header */
+section[id] {
+  scroll-margin-top: 96px;
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-accent: var(--accent);
+  --color-obsidian: var(--dark-bg);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), "Segoe UI", sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", var(--font-inter), "Segoe UI", sans-serif;
+}
+
+body {
+  background-color: var(--bg);
+  overflow-x: clip;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Seamless viewport-locked ambient glow (never tiles or seams on mobile) */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-image:
+    radial-gradient(46rem 34rem at 10% -5%, rgba(150, 200, 255, 0.18), transparent 65%),
+    radial-gradient(42rem 32rem at 92% 10%, rgba(175, 226, 224, 0.16), transparent 62%),
+    radial-gradient(38rem 30rem at 50% 95%, rgba(205, 220, 248, 0.14), transparent 65%);
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
+  letter-spacing: -0.025em;
+}
+
+h3,
+h4 {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+}
+
+.liquid-glass {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(255, 255, 255, 0.62) 100%
+  );
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.94),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.28),
+    0 10px 30px -12px rgba(15, 23, 42, 0.08);
+}
+
+.liquid-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.68) 100%
+  );
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 1px 1px 0 rgba(255, 255, 255, 0.96),
+    0 8px 26px -8px rgba(15, 23, 42, 0.11);
+}
+
+.liquid-dark {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.11) 0%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+    0 18px 42px -16px rgba(0, 0, 0, 0.45);
+}
+
+.liquid-btn {
+  background: linear-gradient(180deg, #1b86f5 0%, #0071e3 100%);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.4),
+    0 10px 24px -8px rgba(0, 113, 227, 0.5);
+}
+
+.liquid-btn:hover {
+  background: linear-gradient(180deg, #278ff8 0%, #0077ed 100%);
+}
+
+/* Apple iOS / macOS Liquid Glass floating popover menu */
+.ios-popover {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(250, 251, 253, 0.88) 100%
+  );
+  backdrop-filter: blur(28px) saturate(195%);
+  -webkit-backdrop-filter: blur(28px) saturate(195%);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.98),
+    0 20px 50px -12px rgba(15, 23, 42, 0.2),
+    0 4px 12px -2px rgba(15, 23, 42, 0.06);
+}
+
+/* Apple iOS form field surface */
+.ios-input {
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(0, 0, 0, 0.09);
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.03),
+    0 1px 0 rgba(255, 255, 255, 0.8);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.ios-input:hover {
+  border-color: rgba(0, 0, 0, 0.16);
+}
+
+.ios-input:focus {
+  background: #ffffff;
+  border-color: rgba(0, 113, 227, 0.65);
+  box-shadow: 0 0 0 3.5px rgba(0, 113, 227, 0.14);
+}
