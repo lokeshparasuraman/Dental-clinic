@@ -61,7 +61,11 @@ import {
 } from "./DoctorRecordViewerModal";
 import { IosSelect } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
-import { IosCollapse, IosTabTransition } from "../ui/IosMotion";
+import {
+  IosCollapse,
+  IosRefreshButton,
+  IosTabTransition,
+} from "../ui/IosMotion";
 
 const SORT_OPTIONS = [
   { value: "schedule-asc", label: "Date & Time (Earliest)" },
@@ -711,15 +715,10 @@ export function DoctorPortal() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => loadCases(true)}
-              disabled={refreshing}
-              className="liquid-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-ink transition active:scale-[0.97]"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-              Refresh
-            </button>
+            <IosRefreshButton
+              refreshing={refreshing}
+              onRefresh={() => loadCases(true)}
+            />
             <button
               type="button"
               onClick={handleSignOut}
@@ -794,6 +793,7 @@ export function DoctorPortal() {
                   value={sortOrder}
                   onChange={(v) => setSortOrder(v as CaseSortOrder)}
                   options={SORT_OPTIONS}
+                  className="w-full sm:w-auto [&>button]:w-full sm:[&>button]:w-auto"
                   menuClassName="min-w-[230px]"
                 />
               </div>
@@ -804,6 +804,7 @@ export function DoctorPortal() {
                 </p>
               )}
 
+              <IosTabTransition tabKey={sortOrder}>
               <div className="mt-6 space-y-4">
                 {loading ? (
                   <div className="liquid-glass rounded-3xl p-10 text-center text-sm text-ink-soft">
@@ -924,8 +925,8 @@ export function DoctorPortal() {
                             )}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2">
-                            <div className="w-44">
+                          <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
+                            <div className="w-full sm:w-44">
                               <IosSelect
                                 variant="pill"
                                 align="right"
@@ -947,10 +948,19 @@ export function DoctorPortal() {
                             <button
                               type="button"
                               onClick={() => openCaseEditor(appt)}
-                              className="liquid-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-ink transition active:scale-[0.97]"
+                              aria-pressed={isEditingCase}
+                              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition active:scale-[0.97] ${
+                                isEditingCase
+                                  ? "bg-ink text-white shadow-md ring-2 ring-ink/20"
+                                  : "liquid-pill text-ink hover:bg-white"
+                              }`}
                             >
-                              <ClipboardEdit className="h-3.5 w-3.5 text-accent" />
-                              {isEditingCase ? "Close Case Editor" : "Edit Case"}
+                              <ClipboardEdit
+                                className={`h-3.5 w-3.5 ${
+                                  isEditingCase ? "text-white" : "text-accent"
+                                }`}
+                              />
+                              {isEditingCase ? "Close Editor" : "Edit Case"}
                             </button>
 
                             <button
@@ -960,7 +970,12 @@ export function DoctorPortal() {
                                 setMedForm(EMPTY_MED);
                                 setAddingForId(isAdding ? null : appt.id);
                               }}
-                              className="liquid-btn inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-white transition active:scale-[0.97]"
+                              aria-pressed={isAdding}
+                              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white transition active:scale-[0.97] ${
+                                isAdding
+                                  ? "bg-ink shadow-md ring-2 ring-ink/20"
+                                  : "liquid-btn"
+                              }`}
                             >
                               {isAdding ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
                               {isAdding ? "Cancel" : "Add Medicine"}
@@ -974,9 +989,20 @@ export function DoctorPortal() {
                                   tab: "rx",
                                 })
                               }
-                              className="liquid-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-ink transition active:scale-[0.97]"
+                              aria-pressed={viewingRecord?.appointmentId === appt.id}
+                              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition active:scale-[0.97] ${
+                                viewingRecord?.appointmentId === appt.id
+                                  ? "bg-ink text-white shadow-md ring-2 ring-ink/20"
+                                  : "liquid-pill text-ink hover:bg-white"
+                              }`}
                             >
-                              <Eye className="h-3.5 w-3.5 text-accent" />
+                              <Eye
+                                className={`h-3.5 w-3.5 ${
+                                  viewingRecord?.appointmentId === appt.id
+                                    ? "text-white"
+                                    : "text-accent"
+                                }`}
+                              />
                               View Bill &amp; Rx
                             </button>
                           </div>
@@ -1381,6 +1407,7 @@ export function DoctorPortal() {
                   })
                 )}
               </div>
+              </IosTabTransition>
             </>
           )}
         </IosTabTransition>

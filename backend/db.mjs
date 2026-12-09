@@ -156,11 +156,22 @@ export function hydrateAppointment(row) {
   };
 }
 
+function parsePatientIdNum(patientId) {
+  const m = /^PT-(\d+)$/i.exec(String(patientId || "").trim());
+  return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER;
+}
+
+/**
+ * Generates the next strictly increasing unique Patient ID (`PT-0001`, `PT-0002`, ...)
+ * by scanning both `patients` and `appointments` so IDs always increase with new dates
+ * and never reuse or out-of-order an earlier number.
+ */
 function getNextPatientId() {
-  const rows = db.prepare("SELECT patientId FROM patients").all();
+  const pRows = db.prepare("SELECT patientId FROM patients").all();
+  const aRows = db.prepare("SELECT patientId FROM appointments").all();
   let max = 0;
-  for (const r of rows) {
-    const m = /^PT-(\d+)$/.exec(r.patientId);
+  for (const r of [...pRows, ...aRows]) {
+    const m = /^PT-(\d+)$/i.exec(String(r.patientId || ""));
     if (m) max = Math.max(max, Number(m[1]));
   }
   return `PT-${String(max + 1).padStart(4, "0")}`;
@@ -303,7 +314,8 @@ export function patchAppointmentById(id, patch) {
 
 export function listAllPatients() {
   return db
-    .prepare("SELECT * FROM patients ORDER BY updatedAt DESC")
+    .prepare("SELECT * FROM patients")
     .all()
-    .map(hydratePatient);
+    .map(hydratePatient)
+    .sort((a, b) => parsePatientIdNum(a.patientId) - parsePatientIdNum(b.patientId));
 }

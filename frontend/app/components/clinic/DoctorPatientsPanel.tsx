@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import type { PatientRecord } from "../../lib/patientsStore";
+import { parsePatientIdNumber } from "../../lib/sortCases";
 import type { StoredAppointment } from "../../lib/appointmentsStore";
 import { IosSelect } from "../ui/IosSelect";
 import { IosCollapse } from "../ui/IosMotion";
@@ -95,15 +96,19 @@ export function DoctorPatientsPanel({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return patients;
-    return patients.filter(
-      (p) =>
-        p.patientId.toLowerCase().includes(q) ||
-        p.fullName.toLowerCase().includes(q) ||
-        p.phone.toLowerCase().includes(q) ||
-        (p.bloodGroup || "").toLowerCase().includes(q) ||
-        (p.address || "").toLowerCase().includes(q) ||
-        (p.medicalAlerts ?? []).some((a) => a.toLowerCase().includes(q))
+    const list = !q
+      ? patients
+      : patients.filter(
+          (p) =>
+            p.patientId.toLowerCase().includes(q) ||
+            p.fullName.toLowerCase().includes(q) ||
+            p.phone.toLowerCase().includes(q) ||
+            (p.bloodGroup || "").toLowerCase().includes(q) ||
+            (p.address || "").toLowerCase().includes(q) ||
+            (p.medicalAlerts ?? []).some((a) => a.toLowerCase().includes(q))
+        );
+    return [...list].sort(
+      (a, b) => parsePatientIdNumber(a.patientId) - parsePatientIdNumber(b.patientId)
     );
   }, [patients, search]);
 

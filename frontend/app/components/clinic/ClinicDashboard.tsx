@@ -62,7 +62,12 @@ import {
 import { sortCases, type CaseSortOrder } from "../../lib/sortCases";
 import { IosSelect, type IosSelectGroup } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
-import { IosCollapse, IosTabTransition } from "../ui/IosMotion";
+import {
+  IosCollapse,
+  IosFilterPills,
+  IosRefreshButton,
+  IosTabTransition,
+} from "../ui/IosMotion";
 
 type FilterStatus = "all" | AppointmentStatus;
 type PortalTab = "cases" | "revisits" | "schedule" | "patients" | "settings";
@@ -606,25 +611,25 @@ export function ClinicDashboard() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              aria-pressed={showWalkIn}
               onClick={() => {
                 setActiveTab("cases");
                 setShowWalkIn((v) => !v);
               }}
-              className="liquid-btn inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-white"
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white transition active:scale-[0.97] ${
+                showWalkIn
+                  ? "bg-ink shadow-md ring-2 ring-ink/20"
+                  : "liquid-btn"
+              }`}
             >
               {showWalkIn ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
               {showWalkIn ? "Close" : "Walk-in Case"}
             </button>
 
-            <button
-              type="button"
-              onClick={() => loadPortalData(true)}
-              disabled={refreshing}
-              className="liquid-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-ink transition hover:bg-white"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-              Refresh
-            </button>
+            <IosRefreshButton
+              refreshing={refreshing}
+              onRefresh={() => loadPortalData(true)}
+            />
 
             <button
               type="button"
@@ -862,7 +867,7 @@ export function ClinicDashboard() {
                   />
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex w-full items-center gap-2 sm:w-auto">
                   <IosSelect
                     variant="pill"
                     align="right"
@@ -871,40 +876,28 @@ export function ClinicDashboard() {
                     value={sortOrder}
                     onChange={(v) => setSortOrder(v as CaseSortOrder)}
                     options={SORT_OPTIONS}
+                    className="w-full sm:w-auto [&>button]:w-full sm:[&>button]:w-auto"
                     menuClassName="min-w-[230px]"
                   />
                 </div>
               </div>
 
-              <div className="liquid-pill inline-flex flex-wrap gap-1 self-start rounded-2xl p-1 sm:rounded-full">
-                <button
-                  type="button"
-                  onClick={() => setFilter("all")}
-                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                    filter === "all" ? "bg-white text-ink shadow-xs" : "text-ink-soft hover:text-ink"
-                  }`}
-                >
-                  All ({counts.all})
-                </button>
-                {STATUS_OPTIONS.map((tab) => {
-                  const active = filter === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setFilter(tab.id)}
-                      className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                        active ? "bg-white text-ink shadow-xs" : "text-ink-soft hover:text-ink"
-                      }`}
-                    >
-                      {tab.label} ({counts[tab.id]})
-                    </button>
-                  );
-                })}
-              </div>
+              <IosFilterPills
+                layoutId="reception-status-filter-pill"
+                value={filter}
+                onChange={setFilter}
+                items={[
+                  { id: "all", label: `All (${counts.all})` },
+                  ...STATUS_OPTIONS.map((tab) => ({
+                    id: tab.id,
+                    label: `${tab.label} (${counts[tab.id]})`,
+                  })),
+                ]}
+              />
             </div>
 
-            {/* Live Cases List */}
+            {/* Live Cases List (Animated on filter / sort change) */}
+            <IosTabTransition tabKey={`${filter}-${sortOrder}`}>
             <div className="mt-6 space-y-4">
               {loading ? (
                 <div className="liquid-glass rounded-3xl p-10 text-center text-sm text-ink-soft">
@@ -1123,12 +1116,17 @@ export function ClinicDashboard() {
                             <button
                               type="button"
                               disabled={isBusy}
+                              aria-pressed={isEditing}
                               onClick={() =>
                                 isEditing
                                   ? (setEditingId(null), setDraft(null))
                                   : openCaseEditor(appt)
                               }
-                              className="liquid-btn inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white transition active:scale-[0.97] disabled:opacity-50 ${
+                                isEditing
+                                  ? "bg-ink shadow-md ring-2 ring-ink/20"
+                                  : "liquid-btn"
+                              }`}
                             >
                               <ClipboardEdit className="h-3.5 w-3.5" />
                               {isEditing ? "Close" : "Manage Case"}
@@ -1470,6 +1468,7 @@ export function ClinicDashboard() {
                 })
               )}
             </div>
+            </IosTabTransition>
           </>
         )}
         </IosTabTransition>

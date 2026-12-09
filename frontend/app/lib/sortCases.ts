@@ -51,6 +51,12 @@ export function getAppointmentScheduleTimestamp(appt: StoredAppointment): number
   return baseDate + parseTimeToMinutes(timePart) * 60 * 1000;
 }
 
+/** Parses numeric sequence from a Patient ID (e.g. `PT-0004` -> 4) for proper numeric ordering. */
+export function parsePatientIdNumber(patientId?: string): number {
+  const m = /^PT-(\d+)$/i.exec(String(patientId || "").trim());
+  return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER;
+}
+
 export function sortCases(
   list: StoredAppointment[],
   order: CaseSortOrder
@@ -58,23 +64,34 @@ export function sortCases(
   const copy = [...list];
   switch (order) {
     case "schedule-asc":
-      return copy.sort(
-        (a, b) =>
-          getAppointmentScheduleTimestamp(a) - getAppointmentScheduleTimestamp(b)
-      );
+      return copy.sort((a, b) => {
+        const diff =
+          getAppointmentScheduleTimestamp(a) - getAppointmentScheduleTimestamp(b);
+        return diff !== 0
+          ? diff
+          : parsePatientIdNumber(a.patientId) - parsePatientIdNumber(b.patientId);
+      });
     case "schedule-desc":
+      return copy.sort((a, b) => {
+        const diff =
+          getAppointmentScheduleTimestamp(b) - getAppointmentScheduleTimestamp(a);
+        return diff !== 0
+          ? diff
+          : parsePatientIdNumber(b.patientId) - parsePatientIdNumber(a.patientId);
+      });
+    case "patient-id":
       return copy.sort(
         (a, b) =>
-          getAppointmentScheduleTimestamp(b) - getAppointmentScheduleTimestamp(a)
-      );
-    case "patient-id":
-      return copy.sort((a, b) =>
-        (a.patientId || "").localeCompare(b.patientId || "")
+          parsePatientIdNumber(a.patientId) - parsePatientIdNumber(b.patientId)
       );
     case "created-desc":
     default:
-      return copy.sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
+      return copy.sort((a, b) => {
+        const diff =
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        return diff !== 0
+          ? diff
+          : parsePatientIdNumber(b.patientId) - parsePatientIdNumber(a.patientId);
+      });
   }
 }

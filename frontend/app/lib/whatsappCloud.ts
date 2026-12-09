@@ -266,10 +266,10 @@ export function formatMedicalBillMessage(
     lines.push("*Prescribed Medicines*:");
     for (const rx of bill.prescribedItems) {
       const priceLabel = rx.isPriced
-        ? `${rx.quantity} × ₹${rx.unitPrice.toLocaleString("en-IN")} = ₹${rx.totalPrice.toLocaleString("en-IN")}`
-        : "Price pending";
+        ? `Qty: ${rx.quantity} — ₹${rx.totalPrice.toLocaleString("en-IN")}`
+        : `Qty: ${rx.quantity} — Price pending`;
       lines.push(
-        `  • [${rx.medicineType}] ${rx.medicine}${rx.dosage ? ` ${rx.dosage}` : ""} — ${priceLabel}`
+        `  • [${rx.medicineType}] ${rx.medicine}${rx.dosage ? ` ${rx.dosage}` : ""} (${priceLabel})`
       );
     }
   }
@@ -278,7 +278,7 @@ export function formatMedicalBillMessage(
     lines.push("*Additional Pharmacy Items*:");
     for (const m of sales) {
       lines.push(
-        `  • ${m.medicineName} (${m.quantity} × ₹${m.unitPrice.toLocaleString("en-IN")}) — ₹${m.total.toLocaleString("en-IN")}`
+        `  • ${m.medicineName} (Qty: ${m.quantity}) — ₹${m.total.toLocaleString("en-IN")}`
       );
     }
   }

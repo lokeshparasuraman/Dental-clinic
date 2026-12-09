@@ -91,7 +91,7 @@ export function DoctorRecordViewerModal({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-md sm:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-2.5 backdrop-blur-md sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label={`View prescription and bill for ${appointment.fullName}`}
@@ -103,10 +103,10 @@ export function DoctorRecordViewerModal({
             exit={{ opacity: 0, scale: 0.96, y: 14 }}
             transition={{ type: "spring", stiffness: 380, damping: 32, mass: 0.9 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-[28px] border border-white/80 bg-white/95 shadow-[0_32px_90px_rgba(15,23,42,0.28)] backdrop-blur-2xl"
+            className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/80 bg-white/95 shadow-[0_32px_90px_rgba(15,23,42,0.28)] backdrop-blur-2xl sm:max-h-[88vh] sm:rounded-[28px]"
           >
             {/* Modal Header */}
-            <div className="flex items-start justify-between gap-4 border-b border-black/[0.06] bg-gradient-to-b from-white to-slate-50/70 px-6 py-4">
+            <div className="flex items-start justify-between gap-3 border-b border-black/[0.06] bg-gradient-to-b from-white to-slate-50/70 px-4 py-3.5 sm:px-6 sm:py-4">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-ink px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white">
@@ -138,7 +138,7 @@ export function DoctorRecordViewerModal({
             </div>
 
             {/* Segmented Tab Switcher (Rx vs Bill) */}
-            <div className="border-b border-black/[0.06] bg-slate-50/50 px-6 py-3">
+            <div className="border-b border-black/[0.06] bg-slate-50/50 px-4 py-2.5 sm:px-6 sm:py-3">
               <IosSegmentedControl
                 layoutId="doctor-record-viewer-tabs"
                 value={tab}
@@ -159,7 +159,7 @@ export function DoctorRecordViewerModal({
             </div>
 
             {/* Scrollable Body */}
-            <div className="flex-1 overflow-y-auto px-6 py-5">
+            <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
               <IosTabTransition tabKey={tab}>
                 {tab === "rx" ? (
                   <div className="space-y-4">
@@ -290,10 +290,10 @@ export function DoctorRecordViewerModal({
                                   <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ink">
                                     {item.frequency} · {item.duration}
                                   </span>
-                                  {typeof item.unitPrice === "number" &&
-                                    item.unitPrice > 0 && (
+                                  {typeof (item.totalPrice ?? item.unitPrice) === "number" &&
+                                    (item.totalPrice ?? item.unitPrice ?? 0) > 0 && (
                                       <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-                                        ₹{(item.totalPrice ?? (item.quantity ?? 1) * item.unitPrice).toLocaleString("en-IN")}
+                                        ₹{(item.totalPrice ?? item.unitPrice ?? 0).toLocaleString("en-IN")}
                                       </span>
                                     )}
                                 </div>
@@ -390,7 +390,7 @@ export function DoctorRecordViewerModal({
                     <div className="overflow-hidden rounded-2xl border border-black/[0.07] bg-white">
                       <div className="flex items-center justify-between border-b border-black/[0.06] bg-slate-50/70 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
                         <span>Itemized Bill Breakdown</span>
-                        <span>Qty × Rate · Amount</span>
+                        <span>Qty · Price</span>
                       </div>
                       <div className="divide-y divide-black/[0.05] text-xs">
                         {/* Consultation & Dental Procedure */}
@@ -431,8 +431,8 @@ export function DoctorRecordViewerModal({
                                   </div>
                                   <p className="mt-0.5 text-[11px] text-ink-soft">
                                     {rx.isPriced
-                                      ? `${rx.quantity} × ₹${rx.unitPrice.toLocaleString("en-IN")}/unit`
-                                      : `${rx.frequency} · ${rx.duration} — Awaiting Pharmacy price`}
+                                      ? `Qty: ${rx.quantity} · ${rx.frequency}${rx.duration ? ` · ${rx.duration}` : ""}`
+                                      : `Qty: ${rx.quantity} · ${rx.frequency} · ${rx.duration} — Awaiting Pharmacy price`}
                                   </p>
                                 </div>
                                 {rx.isPriced ? (
@@ -465,8 +465,7 @@ export function DoctorRecordViewerModal({
                                     {item.medicineName}
                                   </p>
                                   <p className="text-[11px] text-ink-soft">
-                                    Counter · {item.quantity} × ₹
-                                    {item.unitPrice.toLocaleString("en-IN")}/unit
+                                    Counter · Qty: {item.quantity}
                                   </p>
                                 </div>
                                 <span className="font-semibold text-ink">
@@ -577,7 +576,7 @@ export function DoctorRecordViewerModal({
             </div>
 
             {/* Footer (View-Only, NO Print Button) */}
-            <div className="flex items-center justify-between border-t border-black/[0.06] bg-slate-50/70 px-6 py-3">
+            <div className="flex items-center justify-between gap-2 border-t border-black/[0.06] bg-slate-50/70 px-4 py-3 sm:px-6">
               <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-soft">
                 <Stethoscope className="h-3.5 w-3.5 text-purple-700" />
                 {viewerLabel}

@@ -11,16 +11,9 @@ import { isPharmacyPortalAuthenticated } from "@/app/lib/clinicAuth";
 import {
   getAppointmentById,
   updateAppointment,
-  type PaymentStatus,
 } from "@/app/lib/appointmentsStore";
 import type { PharmacySaleItem } from "@/app/lib/pharmacyCatalog";
 import { calculateCaseBill } from "@/app/lib/billingSummary";
-
-function computeStatus(grandTotal: number, totalPaid: number): PaymentStatus {
-  if (totalPaid <= 0) return "unpaid";
-  if (totalPaid >= grandTotal && grandTotal > 0) return "paid";
-  return "partial";
-}
 
 interface SaleBody {
   medicineName?: string;
@@ -56,10 +49,11 @@ export async function POST(
       return NextResponse.json({ error: "Medicine name is required." }, { status: 400 });
     }
     if (unitPrice <= 0) {
-      return NextResponse.json({ error: "Unit price must be greater than ₹0." }, { status: 400 });
+      return NextResponse.json({ error: "Price must be greater than ₹0." }, { status: 400 });
     }
 
-    const total = quantity * unitPrice;
+    // Manual price entered by Pharmacy (do not multiply by quantity)
+    const total = unitPrice;
     const now = new Date().toISOString();
     const sale: PharmacySaleItem = {
       id: `med-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -72,16 +66,11 @@ export async function POST(
     };
 
     const nextSales = [...(appt.pharmacySales ?? []), sale];
-    const bill = calculateCaseBill({ ...appt, pharmacySales: nextSales });
-    const totalPaid =
-      (appt.payments ?? []).length > 0
-        ? (appt.payments ?? []).reduce((s, p) => s + p.amount, 0)
-        : (appt.amountPaid ?? 0);
 
+    // Do NOT alter paymentStatus here — only the Pharmacy Paid toggle updates payment status for Doctor
     const result = await updateAppointment(id, {
       pharmacySales: nextSales,
-      paymentStatus: computeStatus(bill.grandTotal, totalPaid),
-      historySummary: `Pharmacy dispensed ${medicineName} ×${quantity} (₹${total.toLocaleString("en-IN")})`,
+      historySummary: `Pharmacy dispensed ${medicineName} (Qty: ${quantity}, ₹${total.toLocaleString("en-IN")})`,
     });
 
     return NextResponse.json({ ok: true, appointment: result.appointment }, { status: 201 });
@@ -120,15 +109,10 @@ export async function DELETE(
   }
 
   const nextSales = existing.filter((s) => s.id !== saleId);
-  const bill = calculateCaseBill({ ...appt, pharmacySales: nextSales });
-  const totalPaid =
-    (appt.payments ?? []).length > 0
-      ? (appt.payments ?? []).reduce((s, p) => s + p.amount, 0)
-      : (appt.amountPaid ?? 0);
 
+  // Do NOT alter paymentStatus here — only the Pharmacy Paid toggle updates payment status for Doctor
   const result = await updateAppointment(id, {
     pharmacySales: nextSales,
-    paymentStatus: computeStatus(bill.grandTotal, totalPaid),
     historySummary: `Pharmacy removed ${target.medicineName} (₹${target.total.toLocaleString("en-IN")})`,
   });
 
@@ -187,27 +171,21 @@ export async function PATCH(
     const nextRx = existingRx.map((rx) => {
       const pricing = updateMap.get(rx.id);
       if (!pricing) return rx;
+      // Manual price entered by Pharmacy (do not multiply by quantity)
       return {
         ...rx,
         quantity: pricing.quantity,
         unitPrice: pricing.unitPrice,
-        totalPrice: pricing.quantity * pricing.unitPrice,
+        totalPrice: pricing.unitPrice,
         pricedAt: now,
       };
     });
 
     const bill = calculateCaseBill({ ...appt, prescriptions: nextRx });
-    const totalPaid =
-      (appt.payments ?? []).length > 0
-        ? (appt.payments ?? []).reduce((s, p) => s + p.amount, 0)
-        : (appt.amountPaid ?? 0);
 
+    // Do NOT alter paymentStatus here — only the Pharmacy Paid toggle updates payment status for Doctor
     const result = await updateAppointment(id, {
       prescriptions: nextRx,
-      paymentStatus:
-        appt.paymentStatus === "paid"
-          ? computeStatus(bill.grandTotal, totalPaid)
-          : appt.paymentStatus,
       historySummary: `Pharmacy updated Rx medicine prices (Prescribed Meds: ₹${bill.prescribedMedTotal.toLocaleString("en-IN")}, Total Bill: ₹${bill.grandTotal.toLocaleString("en-IN")})`,
     });
 

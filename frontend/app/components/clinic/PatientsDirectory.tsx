@@ -8,6 +8,7 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle, History, IndianRupee, Phone, Search } from "lucide-react";
 import type { StoredAppointment } from "../../lib/appointmentsStore";
+import { parsePatientIdNumber } from "../../lib/sortCases";
 
 interface PatientSummary {
   key: string;
@@ -79,7 +80,7 @@ export function PatientsDirectory({
     }
 
     return Array.from(map.values()).sort(
-      (a, b) => new Date(b.lastVisit).getTime() - new Date(a.lastVisit).getTime()
+      (a, b) => parsePatientIdNumber(a.patientId) - parsePatientIdNumber(b.patientId)
     );
   }, [appointments]);
 

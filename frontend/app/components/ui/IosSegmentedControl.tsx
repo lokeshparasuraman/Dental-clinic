@@ -32,8 +32,8 @@ export function IosSegmentedControl<T extends string>({
   return (
     <div
       role="tablist"
-      className={`inline-flex items-center gap-0.5 rounded-full bg-black/[0.055] p-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.05)] ${
-        fullWidth ? "grid w-full" : ""
+      className={`flex w-full flex-wrap items-center gap-1 rounded-2xl border border-black/[0.08] bg-black/[0.06] p-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] sm:inline-flex sm:w-auto sm:flex-nowrap sm:rounded-full ${
+        fullWidth ? "sm:grid sm:w-full" : ""
       } ${className}`}
       style={
         fullWidth ? { gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` } : undefined
@@ -48,15 +48,17 @@ export function IosSegmentedControl<T extends string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(item.id)}
-            className={`relative inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
-              active ? "text-ink" : "text-ink-soft hover:text-ink"
+            className={`relative inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors sm:flex-initial sm:rounded-full sm:px-3.5 sm:py-1.5 ${
+              active
+                ? "text-white"
+                : "text-ink/80 hover:bg-white/60 hover:text-ink"
             }`}
           >
             {active && (
               <motion.span
                 layoutId={layoutId}
                 transition={{ type: "spring", stiffness: 520, damping: 38, mass: 0.75 }}
-                className="absolute inset-0 rounded-full bg-white shadow-[0_2px_8px_rgba(15,23,42,0.1),0_0_0_0.5px_rgba(0,0,0,0.04)]"
+                className="absolute inset-0 rounded-xl bg-accent shadow-[0_4px_14px_rgba(0,113,227,0.36)] sm:rounded-full"
               />
             )}
             <span className="relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap">

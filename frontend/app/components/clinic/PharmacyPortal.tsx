@@ -496,6 +496,7 @@ export function PharmacyPortal() {
                 value={sortOrder}
                 onChange={(v) => setSortOrder(v as CaseSortOrder)}
                 options={SORT_OPTIONS}
+                className="w-full sm:w-auto [&>button]:w-full sm:[&>button]:w-auto"
                 menuClassName="min-w-[230px]"
               />
             </div>
@@ -515,6 +516,7 @@ export function PharmacyPortal() {
                 No active patient cases found.
               </div>
             ) : (
+              <IosTabTransition tabKey={sortOrder}>
               <div className="space-y-4">
                 {visibleCases.map((appt) => {
                   const rxList = appt.prescriptions ?? [];
@@ -591,11 +593,16 @@ export function PharmacyPortal() {
 
                           <button
                             type="button"
+                            aria-pressed={isDispensing}
                             onClick={() => {
                               setActionError(null);
                               setDispensingForId(isDispensing ? null : appt.id);
                             }}
-                            className="liquid-btn inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-white transition active:scale-[0.97]"
+                            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white transition active:scale-[0.97] ${
+                              isDispensing
+                                ? "bg-ink shadow-md ring-2 ring-ink/20"
+                                : "liquid-btn"
+                            }`}
                           >
                             {isDispensing ? (
                               <X className="h-3.5 w-3.5" />
@@ -682,10 +689,16 @@ export function PharmacyPortal() {
                               const qtyVal = draft?.quantity ?? String(rx.quantity ?? 1);
                               const priceVal =
                                 draft?.unitPrice ??
-                                (rx.unitPrice !== undefined ? String(rx.unitPrice) : "");
-                              const lineTotal =
-                                Math.max(1, Math.round(Number(qtyVal || 1))) *
-                                Math.max(0, Math.round(Number(priceVal || 0)));
+                                (rx.totalPrice !== undefined
+                                  ? String(rx.totalPrice)
+                                  : rx.unitPrice !== undefined
+                                    ? String(rx.unitPrice)
+                                    : "");
+                              // Manual price entered by Pharmacy (no multiplication by quantity)
+                              const lineTotal = Math.max(
+                                0,
+                                Math.round(Number(priceVal || 0))
+                              );
 
                               return (
                                 <li
@@ -729,7 +742,7 @@ export function PharmacyPortal() {
                                       />
                                     </label>
                                     <label className="flex items-center gap-1 text-[11px] text-ink-soft">
-                                      <span>₹/unit</span>
+                                      <span>Price (₹)</span>
                                       <input
                                         type="number"
                                         min="0"
@@ -776,8 +789,8 @@ export function PharmacyPortal() {
                                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-black/[0.05]"
                               >
                                 <span>
-                                  <strong className="text-ink">{s.medicineName}</strong> ×{" "}
-                                  {s.quantity} @ ₹{s.unitPrice.toLocaleString("en-IN")} ={" "}
+                                  <strong className="text-ink">{s.medicineName}</strong>{" "}
+                                  <span className="text-ink-soft">(Qty: {s.quantity})</span> —{" "}
                                   <strong className="text-emerald-800">
                                     ₹{s.total.toLocaleString("en-IN")}
                                   </strong>
@@ -804,7 +817,7 @@ export function PharmacyPortal() {
                       <IosCollapse open={isDispensing}>
                         <form
                           onSubmit={(e) => handleDispenseSale(appt.id, e)}
-                          className="mt-3 grid gap-2.5 rounded-2xl bg-white/90 p-4 ring-1 ring-black/[0.08] sm:grid-cols-4"
+                          className="mt-3 grid grid-cols-1 gap-2.5 rounded-2xl bg-white/90 p-4 ring-1 ring-black/[0.08] sm:grid-cols-4"
                         >
                           <div className="sm:col-span-2">
                             <span className="mb-1 block text-[11px] font-medium text-ink-soft">
@@ -833,7 +846,7 @@ export function PharmacyPortal() {
 
                           <label className="block">
                             <span className="mb-1 block text-[11px] font-medium text-ink-soft">
-                              Unit Price (₹)
+                              Price (₹)
                             </span>
                             <input
                               required
@@ -878,10 +891,7 @@ export function PharmacyPortal() {
 
                           <div className="flex items-center justify-between pt-1 sm:col-span-4">
                             <p className="text-xs font-semibold text-ink">
-                              Line Total: ₹
-                              {(
-                                (Number(quantity) || 0) * (Number(unitPrice) || 0)
-                              ).toLocaleString("en-IN")}
+                              Price: ₹{(Math.max(0, Math.round(Number(unitPrice) || 0))).toLocaleString("en-IN")}
                             </p>
                             <button
                               type="submit"
@@ -897,6 +907,7 @@ export function PharmacyPortal() {
                   );
                 })}
               </div>
+              </IosTabTransition>
             )}
           </div>
         )}

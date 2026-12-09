@@ -116,9 +116,12 @@ export async function listPatients(): Promise<PatientRecord[]> {
   }
 
   const patients = await readPatients();
-  return [...patients].sort(
-    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-  );
+  return [...patients].sort((a, b) => {
+    const numA = /^PT-(\d+)$/i.exec(a.patientId)?.[1];
+    const numB = /^PT-(\d+)$/i.exec(b.patientId)?.[1];
+    return (numA ? Number(numA) : Number.MAX_SAFE_INTEGER) -
+      (numB ? Number(numB) : Number.MAX_SAFE_INTEGER);
+  });
 }
 
 /**

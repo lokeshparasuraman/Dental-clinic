@@ -23,11 +23,16 @@ import type {
   StoredAppointment,
 } from "../../lib/appointmentsStore";
 import { calculateCaseBill } from "../../lib/billingSummary";
+import { sortCases, type CaseSortOrder } from "../../lib/sortCases";
 import { IosSelect } from "../ui/IosSelect";
-import { IosSegmentedControl } from "../ui/IosSegmentedControl";
-import { IosSwitch } from "../ui/IosMotion";
+import { IosSwitch, IosTabTransition } from "../ui/IosMotion";
 
-type BillingFilter = "all" | "pending" | "paid";
+const SORT_OPTIONS = [
+  { value: "schedule-asc", label: "Date & Time (Earliest)" },
+  { value: "schedule-desc", label: "Date & Time (Latest)" },
+  { value: "created-desc", label: "Newest Booked" },
+  { value: "patient-id", label: "Patient ID (PT-0001 →)" },
+];
 
 interface BillingLedgerPanelProps {
   appointments: StoredAppointment[];
@@ -54,7 +59,7 @@ export function BillingLedgerPanel({
   onAppointmentUpdated,
 }: BillingLedgerPanelProps) {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<BillingFilter>("all");
+  const [sortOrder, setSortOrder] = useState<CaseSortOrder>("schedule-asc");
   const [selectedModes, setSelectedModes] = useState<Record<string, PaymentMethod>>({});
   const [busyCaseId, setBusyCaseId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,10 +95,7 @@ export function BillingLedgerPanel({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return activeCases.filter((a) => {
-      const isPaid = a.paymentStatus === "paid";
-      if (filter === "paid" && !isPaid) return false;
-      if (filter === "pending" && isPaid) return false;
+    const matched = activeCases.filter((a) => {
       if (!q) return true;
       return (
         (a.patientId || "").toLowerCase().includes(q) ||
@@ -102,7 +104,8 @@ export function BillingLedgerPanel({
         a.referenceId.toLowerCase().includes(q)
       );
     });
-  }, [activeCases, filter, search]);
+    return sortCases(matched, sortOrder);
+  }, [activeCases, sortOrder, search]);
 
   async function handleTogglePaid(appt: StoredAppointment, nextPaid: boolean) {
     setBusyCaseId(appt.id);
@@ -173,7 +176,7 @@ export function BillingLedgerPanel({
         </div>
       </div>
 
-      {/* Search & Filter */}
+      {/* Search & Date/Time Sort (no Paid/Unpaid sorting) */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-sm">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-soft" />
@@ -186,15 +189,16 @@ export function BillingLedgerPanel({
           />
         </div>
 
-        <IosSegmentedControl
-          layoutId="billing-filter-tabs"
-          value={filter}
-          onChange={setFilter}
-          items={[
-            { id: "all", label: `All (${activeCases.length})` },
-            { id: "pending", label: `Pending (${stats.pendingCount})` },
-            { id: "paid", label: `Paid (${stats.paidCount})` },
-          ]}
+        <IosSelect
+          variant="pill"
+          align="right"
+          prefix="Sort:"
+          ariaLabel="Sort billing cases by date and time"
+          value={sortOrder}
+          onChange={(v) => setSortOrder(v as CaseSortOrder)}
+          options={SORT_OPTIONS}
+          className="w-full sm:w-auto [&>button]:w-full sm:[&>button]:w-auto"
+          menuClassName="min-w-[230px]"
         />
       </div>
 
@@ -210,6 +214,7 @@ export function BillingLedgerPanel({
           No patient billing records match your filter.
         </div>
       ) : (
+        <IosTabTransition tabKey={sortOrder}>
         <div className="space-y-3.5">
           {filtered.map((appt) => {
             const bill = calculateCaseBill(appt);
@@ -311,11 +316,11 @@ export function BillingLedgerPanel({
                                 <span className="rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold text-purple-900">
                                   {rx.medicineType}
                                 </span>{" "}
-                                {rx.medicine} {rx.dosage} × {rx.quantity}
+                                {rx.medicine} {rx.dosage} (Qty: {rx.quantity})
                               </span>
                               <span className="font-semibold">
                                 {rx.isPriced
-                                  ? `₹${rx.totalPrice.toLocaleString("en-IN")} (₹${rx.unitPrice.toLocaleString("en-IN")}/unit)`
+                                  ? `₹${rx.totalPrice.toLocaleString("en-IN")}`
                                   : "Price pending"}
                               </span>
                             </li>
@@ -326,10 +331,10 @@ export function BillingLedgerPanel({
                                 <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-900">
                                   Counter
                                 </span>{" "}
-                                {s.medicineName} × {s.quantity}
+                                {s.medicineName} (Qty: {s.quantity})
                               </span>
                               <span className="font-semibold">
-                                ₹{s.total.toLocaleString("en-IN")} (₹{s.unitPrice.toLocaleString("en-IN")}/unit)
+                                ₹{s.total.toLocaleString("en-IN")}
                               </span>
                             </li>
                           ))}
@@ -424,6 +429,7 @@ export function BillingLedgerPanel({
             );
           })}
         </div>
+        </IosTabTransition>
       )}
     </div>
   );

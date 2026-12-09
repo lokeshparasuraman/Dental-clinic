@@ -6,9 +6,13 @@
  */
 import { db, DB_PATH, insertAppointment, normalizePhoneKey } from "./db.mjs";
 
+const DAY_MS = 86400000;
 const today = new Date().toISOString().split("T")[0];
-const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
-const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0];
+const tomorrow = new Date(Date.now() + DAY_MS).toISOString().split("T")[0];
+const nextWeek = new Date(Date.now() + 7 * DAY_MS).toISOString().split("T")[0];
+
+// Strictly increasing registration timestamps so PT-0001 < PT-0002 < PT-0003 < PT-0004 < PT-0005
+const regTime = (daysAgo) => new Date(Date.now() - daysAgo * DAY_MS).toISOString();
 const now = new Date().toISOString();
 
 const samplePatients = [
@@ -74,7 +78,9 @@ const samplePatients = [
   },
 ];
 
-for (const p of samplePatients) {
+samplePatients.forEach((p, idx) => {
+  // PT-0001 registered 4 days ago -> PT-0005 registered today (strictly increasing)
+  const created = regTime(samplePatients.length - 1 - idx);
   db.prepare(
     `INSERT OR REPLACE INTO patients (
       patientId, phoneKey, fullName, phone, email, age, gender, bloodGroup,
@@ -92,10 +98,10 @@ for (const p of samplePatients) {
     p.address,
     JSON.stringify(p.medicalAlerts),
     p.notes,
-    now,
-    now
+    created,
+    created
   );
-}
+});
 
 const sampleAppointments = [
   {
@@ -116,7 +122,7 @@ const sampleAppointments = [
     notes: "Pain increases with hot tea since 2 days.",
     status: "medication",
     confirmedDate: today,
-    confirmedTime: "10:00 AM",
+    confirmedTime: "9:30 AM",
     assignedDoctor: "Dr. Kavitha Sundaram",
     assignedChair: "Chair 2 (Endo/Ortho)",
     diagnosis: "Lower right first molar (#46) deep caries with acute pulpitis",
@@ -125,46 +131,50 @@ const sampleAppointments = [
       {
         id: "rx-seed-1",
         medicine: "Amoxicillin",
+        medicineType: "Capsule",
         dosage: "500mg",
+        morning: true,
+        afternoon: true,
+        night: true,
+        mealTiming: "After Food",
         frequency: "1-1-1",
         duration: "5 days",
+        purpose: "Antibiotic for molar infection",
         instructions: "After food",
         prescribedBy: "Dr. Kavitha Sundaram",
-        updatedAt: now,
+        updatedAt: regTime(4),
       },
       {
         id: "rx-seed-2",
         medicine: "Ketorol DT",
+        medicineType: "Tablet",
         dosage: "10mg",
+        morning: false,
+        afternoon: false,
+        night: false,
+        mealTiming: "SOS / If Pain",
         frequency: "SOS",
         duration: "3 days",
+        purpose: "Pain relief",
         instructions: "Take only if pain occurs",
         prescribedBy: "Dr. Kavitha Sundaram",
-        updatedAt: now,
+        updatedAt: regTime(4),
       },
     ],
     revisitDate: nextWeek,
     revisitReason: "RCT 2nd sitting & obturation",
     treatmentFee: 4500,
-    amountPaid: 2000,
-    paymentStatus: "partial",
+    amountPaid: 0,
+    paymentStatus: "unpaid",
     paymentMethod: "upi",
-    payments: [
-      {
-        id: "pay-seed-1",
-        amount: 2000,
-        method: "upi",
-        date: today,
-        reference: "UPI8849201",
-        note: "RCT 1st sitting advance",
-        recordedAt: now,
-      },
-    ],
+    payments: [],
     medicalAlerts: ["Diabetes"],
     dentalChart: { "46": "rct", "36": "filling" },
     clinicNotes: "Access opening completed; keep blood sugar monitored.",
+    createdAt: regTime(4),
+    updatedAt: regTime(4),
     caseHistory: [
-      { timestamp: now, status: "medication", summary: "RCT 1st sitting done & antibiotics prescribed" },
+      { timestamp: regTime(4), status: "medication", summary: "RCT 1st sitting done & antibiotics prescribed" },
     ],
   },
   {
@@ -179,11 +189,11 @@ const sampleAppointments = [
     category: "cosmetic",
     basePrice: 35000,
     preferredDate: today,
-    preferredTime: "afternoon",
+    preferredTime: "morning",
     patientType: "new",
     status: "confirmed",
     confirmedDate: today,
-    confirmedTime: "2:30 PM",
+    confirmedTime: "11:00 AM",
     assignedDoctor: "Dr. Divya Karthikeyan",
     assignedChair: "Chair 1 (Main)",
     treatmentFee: 35000,
@@ -192,8 +202,10 @@ const sampleAppointments = [
     payments: [],
     medicalAlerts: [],
     dentalChart: {},
+    createdAt: regTime(3),
+    updatedAt: regTime(3),
     caseHistory: [
-      { timestamp: now, status: "confirmed", summary: "3D scan consultation confirmed for 2:30 PM" },
+      { timestamp: regTime(3), status: "confirmed", summary: "3D scan consultation confirmed for 11:00 AM" },
     ],
   },
   {
@@ -207,45 +219,28 @@ const sampleAppointments = [
     serviceTitle: "Dental Implants",
     category: "restorative",
     basePrice: 22000,
-    preferredDate: tomorrow,
-    preferredTime: "morning",
+    preferredDate: today,
+    preferredTime: "afternoon",
     patientType: "returning",
     status: "revisit",
-    confirmedDate: tomorrow,
-    confirmedTime: "11:15 AM",
+    confirmedDate: today,
+    confirmedTime: "2:30 PM",
     assignedDoctor: "Dr. Senthil Murugan",
     assignedChair: "Chair 3 (Implant Suite)",
     diagnosis: "Missing #16 — osseointegration healing check",
     revisitDate: tomorrow,
     revisitReason: "Crown impression & shade match",
     treatmentFee: 24000,
-    amountPaid: 15000,
-    paymentStatus: "partial",
+    amountPaid: 0,
+    paymentStatus: "unpaid",
     paymentMethod: "card",
-    payments: [
-      {
-        id: "pay-seed-2",
-        amount: 10000,
-        method: "upi",
-        date: today,
-        reference: "UPI331092",
-        note: "Implant placement stage 1",
-        recordedAt: now,
-      },
-      {
-        id: "pay-seed-3",
-        amount: 5000,
-        method: "card",
-        date: today,
-        reference: "POS7721",
-        note: "Abutment installment",
-        recordedAt: now,
-      },
-    ],
+    payments: [],
     medicalAlerts: ["High BP", "Blood Thinners"],
     dentalChart: { "16": "implant" },
+    createdAt: regTime(2),
+    updatedAt: regTime(2),
     caseHistory: [
-      { timestamp: now, status: "revisit", summary: "Scheduled for crown impression" },
+      { timestamp: regTime(2), status: "revisit", summary: "Scheduled for crown impression" },
     ],
   },
   {
@@ -259,12 +254,12 @@ const sampleAppointments = [
     serviceTitle: "Routine Exam & Gentle Cleaning",
     category: "preventive",
     basePrice: 1000,
-    preferredDate: today,
+    preferredDate: tomorrow,
     preferredTime: "morning",
     patientType: "returning",
     status: "completed",
-    confirmedDate: today,
-    confirmedTime: "9:30 AM",
+    confirmedDate: tomorrow,
+    confirmedTime: "10:00 AM",
     assignedDoctor: "Dr. Kavitha Sundaram",
     assignedChair: "Chair 1 (Main)",
     diagnosis: "Mild supragingival calculus — ultrasonic scaling completed",
@@ -278,14 +273,16 @@ const sampleAppointments = [
         amount: 1200,
         method: "cash",
         date: today,
-        note: "Full payment at reception",
-        recordedAt: now,
+        note: "Payment completed at Pharmacy",
+        recordedAt: regTime(1),
       },
     ],
     medicalAlerts: ["Drug Allergy"],
     dentalChart: {},
+    createdAt: regTime(1),
+    updatedAt: regTime(1),
     caseHistory: [
-      { timestamp: now, status: "completed", summary: "Scaling & polishing completed and paid" },
+      { timestamp: regTime(1), status: "completed", summary: "Scaling & polishing completed and paid" },
     ],
   },
   {
@@ -304,12 +301,16 @@ const sampleAppointments = [
     patientType: "new",
     notes: "First dental checkup for cavity prevention.",
     status: "pending",
+    confirmedDate: tomorrow,
+    confirmedTime: "4:30 PM",
     treatmentFee: 700,
     amountPaid: 0,
     paymentStatus: "unpaid",
     payments: [],
     medicalAlerts: [],
     dentalChart: {},
+    createdAt: now,
+    updatedAt: now,
     caseHistory: [
       { timestamp: now, status: "pending", summary: "New booking from website" },
     ],

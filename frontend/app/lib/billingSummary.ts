@@ -37,14 +37,12 @@ export interface CaseBillSummary {
   grandTotal: number;
 }
 
-/** Computes the exact line total for a single prescribed medicine item. */
+/** Returns the manual pharmacy price (₹) for a prescribed medicine (no quantity multiplication). */
 export function getPrescriptionLineTotal(rx: PrescriptionItem): number {
-  const qty = Math.max(1, Math.round(Number(rx.quantity ?? 1)));
-  const unit = Math.max(0, Math.round(Number(rx.unitPrice ?? 0)));
   if (typeof rx.totalPrice === "number" && Number.isFinite(rx.totalPrice) && rx.totalPrice >= 0) {
     return Math.round(rx.totalPrice);
   }
-  return qty * unit;
+  return Math.max(0, Math.round(Number(rx.unitPrice ?? 0)));
 }
 
 /** Calculates the complete itemized bill breakdown for any patient case. */
@@ -53,9 +51,8 @@ export function calculateCaseBill(appt: StoredAppointment): CaseBillSummary {
 
   const prescribedItems: PricedPrescriptionLine[] = (appt.prescriptions ?? []).map((rx) => {
     const quantity = Math.max(1, Math.round(Number(rx.quantity ?? 1)));
-    const unitPrice = Math.max(0, Math.round(Number(rx.unitPrice ?? 0)));
     const totalPrice = getPrescriptionLineTotal(rx);
-    const isPriced = typeof rx.unitPrice === "number" && rx.unitPrice > 0;
+    const isPriced = totalPrice > 0;
     return {
       id: rx.id,
       medicine: rx.medicine,
@@ -64,7 +61,7 @@ export function calculateCaseBill(appt: StoredAppointment): CaseBillSummary {
       frequency: rx.frequency || "",
       duration: rx.duration || "",
       quantity,
-      unitPrice,
+      unitPrice: totalPrice,
       totalPrice,
       isPriced,
       pricedAt: rx.pricedAt,

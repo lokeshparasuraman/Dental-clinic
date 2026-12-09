@@ -3,7 +3,7 @@
  * fallback behind Apple's native SF Pro (`-apple-system`, `BlinkMacSystemFont`),
  * and defines site-wide metadata.
  */
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 
@@ -17,6 +17,16 @@ export const metadata: Metadata = {
   title: "Dental Clinic | Dharmapuri, Tamil Nadu",
   description:
     "Preventive, cosmetic, restorative, and family dentistry in Dharmapuri, Tamil Nadu.",
+  other: {
+    "color-scheme": "light only",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  colorScheme: "only light",
+  themeColor: "#f5f6f8",
 };
 
 export default function RootLayout({

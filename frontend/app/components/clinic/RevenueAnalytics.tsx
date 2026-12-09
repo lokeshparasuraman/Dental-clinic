@@ -69,6 +69,7 @@ export function RevenueAnalytics({
       isPaid: boolean;
       method: string;
       paidAt?: string;
+      sortTime: string;
     }[] = [];
 
     for (const a of appointments) {
@@ -107,13 +108,12 @@ export function RevenueAnalytics({
         isPaid,
         method: (a.paymentMethod || latestTx?.method || "—").toUpperCase(),
         paidAt,
+        sortTime: paidAt || a.updatedAt || a.createdAt || "",
       });
     }
 
-    paymentRows.sort((a, b) => {
-      if (a.isPaid !== b.isPaid) return a.isPaid ? -1 : 1;
-      return (b.paidAt || "").localeCompare(a.paidAt || "");
-    });
+    // Sort purely by most recent date & time (never by paid vs unpaid)
+    paymentRows.sort((a, b) => b.sortTime.localeCompare(a.sortTime));
 
     const topTreatments = Array.from(byTreatment.entries())
       .sort((a, b) => b[1].count - a[1].count)
@@ -252,7 +252,7 @@ export function RevenueAnalytics({
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 text-right">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 text-left sm:justify-end sm:gap-3 sm:text-right">
                   <div>
                     <p className="text-sm font-semibold text-ink">
                       ₹{row.amount.toLocaleString("en-IN")}
