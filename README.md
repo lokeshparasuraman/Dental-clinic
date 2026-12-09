@@ -4,12 +4,12 @@ A complete, Apple iOS Liquid Glass–inspired full-stack dental hospital platfor
 
 Designed for real dental clinic & hospital workflows with **four strictly separated portals**:
 
-| Portal | Route | Default Passcode | Purpose |
-| --- | --- | --- | --- |
-| **Patient Website** | `/` | Public | Treatments with preview images, custom problem booking, WhatsApp & optional Calendly handoff, Dharmapuri map |
-| **Reception Portal** | `/reception` | `dharmapuri2026` | Live case queue (date/time sorted), walk-in registration, 8 clinical statuses, 32-tooth FDI dental chart, doctor/chair schedule, re-visits, patients lookup, clinic settings, Print Rx |
-| **Doctor Portal** | `/doctor` | `doctor2026` | Exclusive doctor-only medication CRUD (`add`/`edit`/`delete` prescriptions), full Patients Registry CRUD (`PT-XXXX`), Print Rx |
-| **Pharmacy & Billing** | `/pharmacy` | `pharmacy2026` | Medicine counter (dispense catalog or custom medicines), per-patient Billing & Payments ledger (UPI/Cash/Card/Insurance), Revenue analytics, Excel/CSV export, Print GST Bill |
+| Portal | Route | Purpose |
+| --- | --- | --- |
+| **Patient Website** | `/` | Treatments with preview images, custom problem booking, WhatsApp & optional Calendly handoff, Dharmapuri map |
+| **Reception Portal** | `/reception` | Live case queue (date/time sorted), walk-in registration, 8 clinical statuses, 32-tooth FDI dental chart, doctor/chair schedule, re-visits, patients lookup, clinic settings, Print Rx |
+| **Doctor Portal** | `/doctor` | Exclusive doctor-only medication CRUD (`add`/`edit`/`delete` prescriptions), full Patients Registry CRUD (`PT-XXXX`), Print Rx |
+| **Pharmacy & Billing** | `/pharmacy` | Medicine counter (dispense catalog or custom medicines), per-patient Billing & Payments ledger (UPI/Cash/Card/Insurance), Revenue analytics, Excel/CSV export, Print GST Bill |
 
 ---
 
@@ -170,10 +170,10 @@ OFFLINE_SERVER_APPOINTMENTS_PATH=/api/appointments
 OFFLINE_SERVER_PATIENTS_PATH=/api/patients
 OFFLINE_SERVER_API_KEY=
 
-# Portal Passcodes (hashed with salted scrypt on first boot)
-RECEPTION_PORTAL_PASSWORD=dharmapuri2026
-DOCTOR_PORTAL_PASSWORD=doctor2026
-PHARMACY_PORTAL_PASSWORD=pharmacy2026
+# Portal Passcodes (set your own strong passcodes; hashed with salted scrypt on first boot)
+RECEPTION_PORTAL_PASSWORD=
+DOCTOR_PORTAL_PASSWORD=
+PHARMACY_PORTAL_PASSWORD=
 
 # Optional Public Clinic Overrides & Integrations
 NEXT_PUBLIC_CLINIC_PHONE=+91 98422 60450
