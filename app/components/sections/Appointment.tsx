@@ -133,7 +133,7 @@ export default function Appointment() {
             </a>
             <p className="flex items-center gap-3 text-ink-soft">
               <Clock className="h-4 w-4" />
-              Mon–Fri 8am–6pm · Sat 9am–2pm
+              Mon–Fri 9am–7:30pm · Sat 9am–5pm
             </p>
           </div>
 
@@ -239,7 +239,7 @@ export default function Appointment() {
                     value={form.fullName}
                     onChange={setField("fullName")}
                     className={inputClass}
-                    placeholder="Alex Rivera"
+                    placeholder="Karthik Subramanian"
                   />
                 </label>
                 <label className="block">
@@ -253,7 +253,7 @@ export default function Appointment() {
                     value={form.phone}
                     onChange={setField("phone")}
                     className={inputClass}
-                    placeholder="+1 (555) 000-0000"
+                    placeholder="+91 98422 00000"
                   />
                 </label>
               </div>
@@ -271,7 +271,7 @@ export default function Appointment() {
                     value={form.email}
                     onChange={setField("email")}
                     className={inputClass}
-                    placeholder="alex@example.com"
+                    placeholder="karthik@example.com"
                   />
                 </label>
                 <label className="block">
@@ -329,7 +329,7 @@ export default function Appointment() {
                   value={form.notes}
                   onChange={setField("notes")}
                   className={inputClass}
-                  placeholder="Delta Dental PPO, sensitive teeth, or anything helpful"
+                  placeholder="Sensitive teeth, preferred language (Tamil/English), or anything helpful"
                 />
               </label>
 

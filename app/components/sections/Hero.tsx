@@ -10,7 +10,7 @@ import { SectionLink } from "../ui/SectionLink";
 
 const HERO_STATS = [
   { label: "4.9 / 5", sub: "250+ Google reviews", mobileSub: "250+ reviews", star: true },
-  { label: "15 years in Midtown", mobileLabel: "15 yrs", sub: "8,000+ patients cared for", mobileSub: "in Midtown" },
+  { label: "15 years in Dharmapuri", mobileLabel: "15 yrs", sub: "8,000+ patients cared for", mobileSub: "in Dharmapuri" },
   { label: "Same-day urgent care", mobileLabel: "Same-day", sub: "Slots open every morning", mobileSub: "urgent care" },
 ];
 
@@ -56,8 +56,8 @@ export default function Hero() {
         >
           <div className="relative aspect-[16/10] overflow-hidden rounded-[1.5rem] sm:aspect-[21/9]">
             <img
-              src="/studio-hero.jpg"
-              alt="Sunlit minimalist dental studio"
+              src="/images/tamilnadu-clinic-hero.jpg"
+              alt="Modern Tamil Nadu dental clinic in Dharmapuri"
               className="h-full w-full object-cover"
             />
 

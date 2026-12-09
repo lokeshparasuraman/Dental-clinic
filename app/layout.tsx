@@ -14,9 +14,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Dental Clinic | Midtown New York",
+  title: "Dental Clinic | Dharmapuri, Tamil Nadu",
   description:
-    "Preventive, cosmetic, restorative, and family dentistry in Midtown Manhattan.",
+    "Preventive, cosmetic, restorative, and family dentistry in Dharmapuri, Tamil Nadu.",
 };
 
 export default function RootLayout({

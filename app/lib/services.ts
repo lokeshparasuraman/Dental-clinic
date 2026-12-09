@@ -27,6 +27,9 @@ export interface DentalService {
   duration: string;
   basePrice: number;
   priceCondition: string;
+  image: string;
+  imageAlt: string;
+  imagePosition?: string;
   iconName:
     | "shield"
     | "sparkles"
@@ -83,6 +86,9 @@ export const DENTAL_SERVICES: DentalService[] = [
     duration: "45 min",
     basePrice: 1000,
     priceCondition: "Varies with X-rays & scaling depth",
+    image: "/images/exam-cleaning.jpg",
+    imageAlt: "Dentist reviewing a digital panoramic X-ray with a patient in a Tamil Nadu dental clinic",
+    imagePosition: "object-[center_20%]",
     iconName: "shield",
   },
   {
@@ -94,6 +100,9 @@ export const DENTAL_SERVICES: DentalService[] = [
     duration: "30 min",
     basePrice: 1200,
     priceCondition: "Varies by diagnostic scope",
+    image: "/images/digital-diagnostics.jpg",
+    imageAlt: "Dentist holding a handheld 3D intraoral scanner beside a digital teeth and gum scan monitor",
+    imagePosition: "object-[center_20%]",
     iconName: "microscope",
   },
   {
@@ -105,6 +114,9 @@ export const DENTAL_SERVICES: DentalService[] = [
     duration: "60 min",
     basePrice: 5500,
     priceCondition: "Depends on shade & sessions",
+    image: "/images/teeth-whitening.jpg",
+    imageAlt: "Dentist matching a patient's bright tooth shade with a clinical whitening guide",
+    imagePosition: "object-[center_35%]",
     iconName: "sparkles",
   },
   {
@@ -116,6 +128,9 @@ export const DENTAL_SERVICES: DentalService[] = [
     duration: "45 min consult",
     basePrice: 35000,
     priceCondition: "Depends on braces/aligner complexity",
+    image: "/images/clear-aligners.jpg",
+    imageAlt: "Custom transparent clear orthodontic aligner tray held up in bright natural light",
+    imagePosition: "object-center",
     iconName: "smile",
   },
   {
@@ -127,6 +142,9 @@ export const DENTAL_SERVICES: DentalService[] = [
     duration: "60 min consult",
     basePrice: 22000,
     priceCondition: "Varies with implant brand & crown",
+    image: "/images/dental-implants.jpg",
+    imageAlt: "Anatomical dental implant model showing biocompatible post and tooth-colored crown",
+    imagePosition: "object-center",
     iconName: "stethoscope",
   },
   {
@@ -138,6 +156,9 @@ export const DENTAL_SERVICES: DentalService[] = [
     duration: "60 min",
     basePrice: 2500,
     priceCondition: "Varies by filling or crown material",
+    image: "/images/ceramic-crowns.jpg",
+    imageAlt: "Precision tooth-colored ceramic dental crowns mounted on diagnostic models",
+    imagePosition: "object-[center_45%]",
     iconName: "heart",
   },
   {
@@ -149,6 +170,9 @@ export const DENTAL_SERVICES: DentalService[] = [
     duration: "35 min",
     basePrice: 700,
     priceCondition: "Varies with fluoride & sealants",
+    image: "/images/pediatric-care.jpg",
+    imageAlt: "Happy child smiling comfortably in a dental chair during a gentle pediatric visit",
+    imagePosition: "object-[center_35%]",
     iconName: "baby",
   },
   {
@@ -160,6 +184,9 @@ export const DENTAL_SERVICES: DentalService[] = [
     duration: "Priority slot",
     basePrice: 500,
     priceCondition: "Consult fee; treatment quoted upfront",
+    image: "/images/emergency-care.jpg",
+    imageAlt: "Attentive dentist prepared for a same-day urgent dental consultation in a modern operatory",
+    imagePosition: "object-[center_20%]",
     iconName: "cross",
   },
 ];

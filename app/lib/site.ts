@@ -5,9 +5,9 @@
  * Public contact values can be overridden via NEXT_PUBLIC_* env vars
  * (see `.env.example`) without modifying source files.
  */
-const phonePrimary = process.env.NEXT_PUBLIC_CLINIC_PHONE || "+1 (555) 234-5678";
+const phonePrimary = process.env.NEXT_PUBLIC_CLINIC_PHONE || "+91 98422 60450";
 const email = process.env.NEXT_PUBLIC_CLINIC_EMAIL || "hello@dentalclinic.com";
-const whatsappNumber = process.env.NEXT_PUBLIC_CLINIC_WHATSAPP || "15552345678";
+const whatsappNumber = process.env.NEXT_PUBLIC_CLINIC_WHATSAPP || "919842260450";
 
 /** Builds a pre-filled WhatsApp chat URL for the clinic's front desk. */
 export function buildWhatsAppUrl(message: string): string {
@@ -16,26 +16,26 @@ export function buildWhatsAppUrl(message: string): string {
 
 export const CLINIC = {
   name: "Dental Clinic",
-  tagline: "Thoughtful dentistry in Midtown Manhattan.",
+  tagline: "Thoughtful dentistry in Dharmapuri, Tamil Nadu.",
   phonePrimary,
   phonePrimaryHref: `tel:+${phonePrimary.replace(/\D/g, "")}`,
-  phoneSecondary: "+1 (555) 987-6543",
-  phoneSecondaryHref: "tel:+15559876543",
+  phoneSecondary: "+91 4342 260 450",
+  phoneSecondaryHref: "tel:+914342260450",
   email,
   emailHref: `mailto:${email}`,
   whatsappHref: buildWhatsAppUrl("Hi, I'd like to ask about booking a dental visit."),
-  addressLine1: "123 Health Avenue, Suite 400",
-  addressLine2: "Midtown West, New York, NY 10001",
+  addressLine1: "42 Salem Main Road, Near Four Roads",
+  addressLine2: "Dharmapuri, Tamil Nadu 636701",
   mapsHref:
     "https://www.google.com/maps/search/?api=1&query=" +
-    encodeURIComponent("123 Health Avenue, Suite 400, New York, NY 10001"),
+    encodeURIComponent("Salem Main Road, Dharmapuri, Tamil Nadu 636701"),
   mapsEmbed:
     "https://www.google.com/maps?q=" +
-    encodeURIComponent("123 Health Avenue, New York, NY 10001") +
+    encodeURIComponent("Dharmapuri, Tamil Nadu 636701") +
     "&output=embed",
   hours: [
-    { days: "Monday – Friday", time: "8:00 AM – 6:00 PM" },
-    { days: "Saturday", time: "9:00 AM – 2:00 PM" },
+    { days: "Monday – Friday", time: "9:00 AM – 7:30 PM" },
+    { days: "Saturday", time: "9:00 AM – 5:00 PM" },
     { days: "Sunday", time: "Urgent care by call" },
   ],
 };

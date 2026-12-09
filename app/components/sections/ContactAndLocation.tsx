@@ -14,7 +14,7 @@ export default function ContactAndLocation() {
             Visit Us
           </p>
           <h2 className="mt-2.5 text-3xl font-semibold text-ink sm:text-4xl">
-            Easy to reach in Midtown.
+            Easy to reach in Dharmapuri.
           </h2>
         </div>
 
