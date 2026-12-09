@@ -64,7 +64,8 @@ export function BillingLedgerPanel({
     for (const appt of appointments) {
       if (appt.status === "cancelled") continue;
       const key = appt.patientId || appt.phone;
-      const fee = appt.treatmentFee ?? appt.basePrice;
+      const medTotal = (appt.pharmacySales ?? []).reduce((s, m) => s + m.total, 0);
+      const fee = (appt.treatmentFee ?? appt.basePrice) + medTotal;
       const paid =
         appt.payments && appt.payments.length > 0
           ? appt.payments.reduce((s, p) => s + p.amount, 0)
@@ -282,7 +283,8 @@ export function BillingLedgerPanel({
 
               <div className="mt-4 space-y-3">
                 {group.cases.map((appt) => {
-                  const fee = appt.treatmentFee ?? appt.basePrice;
+                  const medTotal = (appt.pharmacySales ?? []).reduce((s, m) => s + m.total, 0);
+                  const fee = (appt.treatmentFee ?? appt.basePrice) + medTotal;
                   const txs = appt.payments ?? [];
                   const paid =
                     txs.length > 0
@@ -335,7 +337,7 @@ export function BillingLedgerPanel({
                           </button>
 
                           <Link
-                            href={`/clinic/print/${encodeURIComponent(appt.id)}?type=invoice`}
+                            href={`/reception/print/${encodeURIComponent(appt.id)}?type=invoice`}
                             target="_blank"
                             className="liquid-pill inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-medium text-ink"
                           >

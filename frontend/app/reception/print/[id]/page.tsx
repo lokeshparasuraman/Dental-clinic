@@ -1,6 +1,6 @@
 /**
- * Printable Prescription (Rx) & Invoice/Receipt page (`/clinic/print/[id]`).
- * Server-protected by clinic session; renders clean A4 print layout with Print/Save PDF button.
+ * Printable Prescription (Rx) & GST Invoice/Receipt page (`/reception/print/[id]`).
+ * Server-protected by any active hospital portal session (Reception, Doctor, or Pharmacy).
  */
 import { redirect, notFound } from "next/navigation";
 import { isClinicAuthenticated } from "@/app/lib/clinicAuth";
@@ -8,7 +8,7 @@ import { getAppointmentById } from "@/app/lib/appointmentsStore";
 import { readClinicSettings } from "@/app/lib/settingsStore";
 import { PrintDocument } from "@/app/components/clinic/PrintDocument";
 
-export default async function ClinicPrintPage({
+export default async function ReceptionPrintPage({
   params,
   searchParams,
 }: {
@@ -16,7 +16,7 @@ export default async function ClinicPrintPage({
   searchParams: Promise<{ type?: string }>;
 }) {
   if (!(await isClinicAuthenticated())) {
-    redirect("/clinic");
+    redirect("/reception");
   }
 
   const { id } = await params;

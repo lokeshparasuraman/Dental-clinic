@@ -7,7 +7,7 @@
  * - DELETE: Voids/removes a payment transaction by `?paymentId=...` and recalculates balances.
  */
 import { NextResponse } from "next/server";
-import { isClinicPortalAuthenticated } from "@/app/lib/clinicAuth";
+import { isPharmacyPortalAuthenticated } from "@/app/lib/clinicAuth";
 import {
   getAppointmentById,
   updateAppointment,
@@ -36,10 +36,10 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isClinicPortalAuthenticated())) {
+  if (!(await isPharmacyPortalAuthenticated())) {
     return NextResponse.json(
-      { error: "Clinic Portal sign-in required to record payments." },
-      { status: 401 }
+      { error: "Pharmacy & Billing sign-in required (/pharmacy) to record payments." },
+      { status: 403 }
     );
   }
 
@@ -76,7 +76,8 @@ export async function POST(
 
     const nextPayments = [...(appt.payments ?? []), tx];
     const totalPaid = nextPayments.reduce((sum, p) => sum + p.amount, 0);
-    const totalFee = appt.treatmentFee ?? appt.basePrice;
+    const medTotal = (appt.pharmacySales ?? []).reduce((sum, m) => sum + m.total, 0);
+    const totalFee = (appt.treatmentFee ?? appt.basePrice) + medTotal;
     const nextStatus = computePaymentStatus(totalFee, totalPaid);
 
     const result = await updateAppointment(id, {
@@ -97,10 +98,10 @@ export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isClinicPortalAuthenticated())) {
+  if (!(await isPharmacyPortalAuthenticated())) {
     return NextResponse.json(
-      { error: "Clinic Portal sign-in required to void payments." },
-      { status: 401 }
+      { error: "Pharmacy & Billing sign-in required (/pharmacy) to void payments." },
+      { status: 403 }
     );
   }
 
@@ -124,7 +125,8 @@ export async function DELETE(
 
   const nextPayments = existing.filter((p) => p.id !== paymentId);
   const totalPaid = nextPayments.reduce((sum, p) => sum + p.amount, 0);
-  const totalFee = appt.treatmentFee ?? appt.basePrice;
+  const medTotal = (appt.pharmacySales ?? []).reduce((sum, m) => sum + m.total, 0);
+  const totalFee = (appt.treatmentFee ?? appt.basePrice) + medTotal;
   const nextStatus = computePaymentStatus(totalFee, totalPaid);
 
   const result = await updateAppointment(id, {

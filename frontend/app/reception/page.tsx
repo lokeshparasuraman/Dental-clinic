@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { ClinicDashboard } from "@/app/components/clinic/ClinicDashboard";
 
 export const metadata: Metadata = {
-  title: "Clinic Portal | Dental Clinic Dharmapuri",
-  description: "Staff appointment queue and clinic management portal.",
+  title: "Reception Portal | Dental Clinic Dharmapuri",
+  description: "Reception appointment queue, scheduling, and clinic management portal.",
   robots: { index: false, follow: false },
 };
 
-export default function ClinicPortalPage() {
+export default function ReceptionPortalPage() {
   return <ClinicDashboard />;
 }

@@ -511,7 +511,7 @@ export function DoctorPortal() {
                       </button>
 
                       <Link
-                        href={`/clinic/print/${encodeURIComponent(appt.id)}?type=rx`}
+                        href={`/reception/print/${encodeURIComponent(appt.id)}?type=rx`}
                         target="_blank"
                         className="liquid-pill inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-ink"
                       >

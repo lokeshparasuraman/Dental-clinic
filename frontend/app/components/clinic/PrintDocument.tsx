@@ -34,13 +34,17 @@ export function PrintDocument({
   const doctorReg = matchedDoctor?.registrationNo || "";
   const doctorSpec = matchedDoctor?.specialty || "";
 
-  const totalFee = appointment.treatmentFee ?? appointment.basePrice;
+  const medTotal = (appointment.pharmacySales ?? []).reduce((s, m) => s + m.total, 0);
+  const treatmentCost = appointment.treatmentFee ?? appointment.basePrice;
+  const totalFee = treatmentCost + medTotal;
   const amountPaid =
-    appointment.amountPaid !== undefined
-      ? appointment.amountPaid
-      : appointment.paymentStatus === "paid"
-        ? totalFee
-        : 0;
+    appointment.payments && appointment.payments.length > 0
+      ? appointment.payments.reduce((s, p) => s + p.amount, 0)
+      : appointment.amountPaid !== undefined
+        ? appointment.amountPaid
+        : appointment.paymentStatus === "paid"
+          ? totalFee
+          : 0;
   const balanceDue = Math.max(0, totalFee - amountPaid);
 
   const affectedTeeth = Object.entries(appointment.dentalChart ?? {}).filter(
@@ -77,11 +81,11 @@ export function PrintDocument({
       {/* Screen-only toolbar */}
       <div className="mx-auto mb-5 flex max-w-3xl flex-wrap items-center justify-between gap-3 print:hidden">
         <Link
-          href="/clinic"
+          href={docType === "invoice" ? "/pharmacy" : "/reception"}
           className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-medium text-ink shadow-xs ring-1 ring-black/10 hover:bg-zinc-50"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Clinic Portal
+          Back to {docType === "invoice" ? "Pharmacy & Billing" : "Reception Portal"}
         </Link>
 
         <div className="flex items-center gap-2">
@@ -293,9 +297,25 @@ export function PrintDocument({
                     )}
                   </td>
                   <td className="py-3.5 text-right font-semibold text-ink">
-                    ₹{totalFee.toLocaleString("en-IN")}
+                    ₹{treatmentCost.toLocaleString("en-IN")}
                   </td>
                 </tr>
+                {(appointment.pharmacySales ?? []).map((sale) => (
+                  <tr key={sale.id}>
+                    <td className="py-3">
+                      <p className="font-medium text-ink">
+                        Pharmacy: {sale.medicineName} × {sale.quantity}
+                      </p>
+                      <p className="text-xs text-ink-soft">
+                        ₹{sale.unitPrice.toLocaleString("en-IN")} each
+                        {sale.note ? ` · ${sale.note}` : ""}
+                      </p>
+                    </td>
+                    <td className="py-3 text-right font-semibold text-ink">
+                      ₹{sale.total.toLocaleString("en-IN")}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
 

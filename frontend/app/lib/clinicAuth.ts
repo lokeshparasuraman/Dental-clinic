@@ -1,32 +1,35 @@
 /**
  * Separate, zero-dependency session & salted `scrypt` password hashing module
- * for the two independent portals:
- * - Clinic Portal (`/clinic`) -> cookie `clinic_portal_session`
- * - Doctor Portal (`/doctor`) -> cookie `doctor_portal_session`
+ * for the three independent hospital portals:
+ * - Reception Portal (`/reception`) -> cookie `reception_portal_session` (default: `dharmapuri2026`)
+ * - Doctor Portal    (`/doctor`)    -> cookie `doctor_portal_session`    (default: `doctor2026`)
+ * - Pharmacy Portal  (`/pharmacy`)  -> cookie `pharmacy_portal_session`  (default: `pharmacy2026`)
  *
  * Security model:
  * - Passwords are NEVER stored in plaintext on disk. They are hashed with
  *   Node's built-in `crypto.scryptSync` (64-byte derived key + 16-byte random salt)
  *   and stored in `data/auth.json` as `scrypt$<saltHex>$<hashHex>`.
- * - Session cookies are signed with HMAC-SHA256 using the stored password hash
- *   as key material—so changing a password immediately invalidates old cookies.
+ * - Each portal uses its own HttpOnly HMAC-SHA256 cookie so all three portals
+ *   can stay open side-by-side in the same browser without interfering.
  */
 import crypto from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 import { cookies } from "next/headers";
 
-export type PortalScope = "clinic" | "doctor";
+export type PortalScope = "reception" | "doctor" | "pharmacy";
 
-export const CLINIC_COOKIE = "clinic_portal_session";
+export const RECEPTION_COOKIE = "reception_portal_session";
 export const DOCTOR_COOKIE = "doctor_portal_session";
+export const PHARMACY_COOKIE = "pharmacy_portal_session";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const AUTH_FILE = path.join(DATA_DIR, "auth.json");
 
 interface AuthStoreData {
-  clinicHash: string;
+  receptionHash: string;
   doctorHash: string;
+  pharmacyHash: string;
   updatedAt: string;
 }
 
@@ -37,7 +40,7 @@ export function hashPassword(plaintext: string): string {
   return `scrypt$${salt}$${derived}`;
 }
 
-/** Verifies a candidate password against a stored `scrypt$<salt>$<hash>` string in constant time. */
+/** Constant-time verification against a stored `scrypt$<salt>$<hash>` string. */
 export function verifyHashedPassword(plaintext: string, storedHash: string): boolean {
   const parts = storedHash.split("$");
   if (parts.length !== 3 || parts[0] !== "scrypt") return false;
@@ -56,23 +59,10 @@ function safeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-/** Reads `data/auth.json`, or initializes it on first run with salted `scrypt` hashes. */
+/** Reads `data/auth.json`, upgrading legacy `clinicHash` or initializing all 3 hashes on first run. */
 async function readOrInitAuthStore(): Promise<AuthStoreData> {
-  try {
-    const raw = await fs.readFile(AUTH_FILE, "utf8");
-    const parsed = JSON.parse(raw) as Partial<AuthStoreData>;
-    if (parsed.clinicHash && parsed.doctorHash) {
-      return {
-        clinicHash: parsed.clinicHash,
-        doctorHash: parsed.doctorHash,
-        updatedAt: parsed.updatedAt || new Date().toISOString(),
-      };
-    }
-  } catch {
-    // File does not exist yet — initialize below
-  }
-
-  const defaultClinicPlain = (
+  const defaultReceptionPlain = (
+    process.env.RECEPTION_PORTAL_PASSWORD ||
     process.env.CLINIC_PORTAL_PASSWORD ||
     process.env.CLINIC_ADMIN_PASSWORD ||
     "dharmapuri2026"
@@ -82,14 +72,60 @@ async function readOrInitAuthStore(): Promise<AuthStoreData> {
     process.env.CLINIC_DOCTOR_PASSWORD ||
     "doctor2026"
   ).trim();
+  const defaultPharmacyPlain = (
+    process.env.PHARMACY_PORTAL_PASSWORD ||
+    "pharmacy2026"
+  ).trim();
+
+  try {
+    const raw = await fs.readFile(AUTH_FILE, "utf8");
+    const parsed = JSON.parse(raw) as Partial<AuthStoreData> & { clinicHash?: string };
+    const receptionHash = parsed.receptionHash || parsed.clinicHash;
+    const doctorHash = parsed.doctorHash;
+    const pharmacyHash = parsed.pharmacyHash;
+
+    if (receptionHash && doctorHash && pharmacyHash) {
+      return {
+        receptionHash,
+        doctorHash,
+        pharmacyHash,
+        updatedAt: parsed.updatedAt || new Date().toISOString(),
+      };
+    }
+
+    // Migrate partial/legacy auth.json cleanly without losing existing hashes
+    const migrated: AuthStoreData = {
+      receptionHash:
+        receptionHash ||
+        process.env.RECEPTION_PORTAL_PASSWORD_HASH?.trim() ||
+        hashPassword(defaultReceptionPlain),
+      doctorHash:
+        doctorHash ||
+        process.env.DOCTOR_PORTAL_PASSWORD_HASH?.trim() ||
+        hashPassword(defaultDoctorPlain),
+      pharmacyHash:
+        pharmacyHash ||
+        process.env.PHARMACY_PORTAL_PASSWORD_HASH?.trim() ||
+        hashPassword(defaultPharmacyPlain),
+      updatedAt: new Date().toISOString(),
+    };
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    await fs.writeFile(AUTH_FILE, JSON.stringify(migrated, null, 2), "utf8");
+    return migrated;
+  } catch {
+    // Initialize fresh store
+  }
 
   const initial: AuthStoreData = {
-    clinicHash:
-      process.env.CLINIC_PORTAL_PASSWORD_HASH?.trim() ||
-      hashPassword(defaultClinicPlain),
+    receptionHash:
+      process.env.RECEPTION_PORTAL_PASSWORD_HASH?.trim() ||
+      hashPassword(defaultReceptionPlain),
     doctorHash:
       process.env.DOCTOR_PORTAL_PASSWORD_HASH?.trim() ||
       hashPassword(defaultDoctorPlain),
+    pharmacyHash:
+      process.env.PHARMACY_PORTAL_PASSWORD_HASH?.trim() ||
+      hashPassword(defaultPharmacyPlain),
     updatedAt: new Date().toISOString(),
   };
 
@@ -97,7 +133,7 @@ async function readOrInitAuthStore(): Promise<AuthStoreData> {
     await fs.mkdir(DATA_DIR, { recursive: true });
     await fs.writeFile(AUTH_FILE, JSON.stringify(initial, null, 2), "utf8");
   } catch {
-    // Read-only filesystem fallback (uses in-memory initialized hashes)
+    // Read-only filesystem fallback
   }
 
   return initial;
@@ -105,18 +141,22 @@ async function readOrInitAuthStore(): Promise<AuthStoreData> {
 
 async function getStoredHash(scope: PortalScope): Promise<string> {
   const store = await readOrInitAuthStore();
-  return scope === "doctor" ? store.doctorHash : store.clinicHash;
+  if (scope === "doctor") return store.doctorHash;
+  if (scope === "pharmacy") return store.pharmacyHash;
+  return store.receptionHash;
 }
 
 function signToken(scope: PortalScope, keyMaterial: string): string {
   return crypto
     .createHmac("sha256", keyMaterial)
-    .update(`dental-portal:${scope}:scrypt-v4`)
+    .update(`dental-portal:${scope}:scrypt-v5`)
     .digest("hex");
 }
 
 export function getCookieName(scope: PortalScope): string {
-  return scope === "doctor" ? DOCTOR_COOKIE : CLINIC_COOKIE;
+  if (scope === "doctor") return DOCTOR_COOKIE;
+  if (scope === "pharmacy") return PHARMACY_COOKIE;
+  return RECEPTION_COOKIE;
 }
 
 export async function verifyPortalPassword(
@@ -132,10 +172,6 @@ export async function createPortalSessionToken(scope: PortalScope): Promise<stri
   return signToken(scope, storedHash);
 }
 
-/**
- * Verifies the current password and replaces the stored hash with a newly salted
- * `scrypt` hash for the given portal (`clinic` or `doctor`).
- */
 export async function changePortalPassword(
   scope: PortalScope,
   currentPassword: string,
@@ -146,7 +182,13 @@ export async function changePortalPassword(
   }
 
   const store = await readOrInitAuthStore();
-  const existingHash = scope === "doctor" ? store.doctorHash : store.clinicHash;
+  const existingHash =
+    scope === "doctor"
+      ? store.doctorHash
+      : scope === "pharmacy"
+        ? store.pharmacyHash
+        : store.receptionHash;
+
   if (!verifyHashedPassword(currentPassword, existingHash)) {
     return { ok: false, error: "Current password is incorrect." };
   }
@@ -154,7 +196,11 @@ export async function changePortalPassword(
   const nextHash = hashPassword(newPassword);
   const updated: AuthStoreData = {
     ...store,
-    ...(scope === "doctor" ? { doctorHash: nextHash } : { clinicHash: nextHash }),
+    ...(scope === "doctor"
+      ? { doctorHash: nextHash }
+      : scope === "pharmacy"
+        ? { pharmacyHash: nextHash }
+        : { receptionHash: nextHash }),
     updatedAt: new Date().toISOString(),
   };
 
@@ -164,16 +210,19 @@ export async function changePortalPassword(
   return { ok: true, newToken: signToken(scope, nextHash) };
 }
 
-/** Verifies the Clinic Portal session cookie (`clinic_portal_session`). */
-export async function isClinicPortalAuthenticated(): Promise<boolean> {
+/** Verifies Reception Portal session (`reception_portal_session`). */
+export async function isReceptionPortalAuthenticated(): Promise<boolean> {
   const store = await cookies();
-  const token = store.get(CLINIC_COOKIE)?.value;
+  const token = store.get(RECEPTION_COOKIE)?.value;
   if (!token) return false;
-  const hash = await getStoredHash("clinic");
-  return safeEqual(token, signToken("clinic", hash));
+  const hash = await getStoredHash("reception");
+  return safeEqual(token, signToken("reception", hash));
 }
 
-/** Verifies the Doctor Portal session cookie (`doctor_portal_session`). */
+/** Backwards-compatible alias for Reception Portal check. */
+export const isClinicPortalAuthenticated = isReceptionPortalAuthenticated;
+
+/** Verifies Doctor Portal session (`doctor_portal_session`). */
 export async function isDoctorPortalAuthenticated(): Promise<boolean> {
   const store = await cookies();
   const token = store.get(DOCTOR_COOKIE)?.value;
@@ -182,11 +231,21 @@ export async function isDoctorPortalAuthenticated(): Promise<boolean> {
   return safeEqual(token, signToken("doctor", hash));
 }
 
-/** True when either Clinic Portal or Doctor Portal is signed in. */
+/** Verifies Pharmacy & Billing Portal session (`pharmacy_portal_session`). */
+export async function isPharmacyPortalAuthenticated(): Promise<boolean> {
+  const store = await cookies();
+  const token = store.get(PHARMACY_COOKIE)?.value;
+  if (!token) return false;
+  const hash = await getStoredHash("pharmacy");
+  return safeEqual(token, signToken("pharmacy", hash));
+}
+
+/** True when any of Reception, Doctor, or Pharmacy portals is signed in. */
 export async function isClinicAuthenticated(): Promise<boolean> {
-  const [clinic, doctor] = await Promise.all([
-    isClinicPortalAuthenticated(),
+  const [reception, doctor, pharmacy] = await Promise.all([
+    isReceptionPortalAuthenticated(),
     isDoctorPortalAuthenticated(),
+    isPharmacyPortalAuthenticated(),
   ]);
-  return clinic || doctor;
+  return reception || doctor || pharmacy;
 }

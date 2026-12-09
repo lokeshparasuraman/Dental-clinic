@@ -66,6 +66,7 @@ db.exec(`
     paymentStatus TEXT DEFAULT 'unpaid',
     paymentMethod TEXT,
     payments TEXT DEFAULT '[]',
+    pharmacySales TEXT DEFAULT '[]',
     medicalAlerts TEXT DEFAULT '[]',
     dentalChart TEXT DEFAULT '{}',
     caseHistory TEXT DEFAULT '[]',
@@ -74,6 +75,13 @@ db.exec(`
     updatedAt TEXT NOT NULL
   );
 `);
+
+// Safely add pharmacySales column to existing SQLite tables if migrating
+try {
+  db.exec("ALTER TABLE appointments ADD COLUMN pharmacySales TEXT DEFAULT '[]'");
+} catch {
+  // Column already exists
+}
 
 export function normalizePhoneKey(phone) {
   const digits = String(phone || "").replace(/\D/g, "");
@@ -125,6 +133,7 @@ export function hydrateAppointment(row) {
     calendlyUrl: row.calendlyUrl || null,
     prescriptions: safeJsonParse(row.prescriptions, []),
     payments: safeJsonParse(row.payments, []),
+    pharmacySales: safeJsonParse(row.pharmacySales, []),
     medicalAlerts: safeJsonParse(row.medicalAlerts, []),
     dentalChart: safeJsonParse(row.dentalChart, {}),
     caseHistory: safeJsonParse(row.caseHistory, []),
@@ -195,7 +204,7 @@ export function insertAppointment(record) {
       status, confirmedDate, confirmedTime, clinicNotes,
       assignedDoctor, assignedChair, diagnosis, medications, prescriptions,
       revisitDate, revisitReason, treatmentFee, amountPaid,
-      paymentStatus, paymentMethod, payments, medicalAlerts, dentalChart,
+      paymentStatus, paymentMethod, payments, pharmacySales, medicalAlerts, dentalChart,
       caseHistory, calendlyUrl, createdAt, updatedAt
     ) VALUES (
       ?, ?, ?, ?, ?, ?,
@@ -204,7 +213,7 @@ export function insertAppointment(record) {
       ?, ?, ?, ?,
       ?, ?, ?, ?, ?,
       ?, ?, ?, ?,
-      ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?
     )`
   ).run(
@@ -240,6 +249,7 @@ export function insertAppointment(record) {
     record.paymentStatus || "unpaid",
     record.paymentMethod || null,
     JSON.stringify(record.payments ?? []),
+    JSON.stringify(record.pharmacySales ?? []),
     JSON.stringify(record.medicalAlerts ?? []),
     JSON.stringify(record.dentalChart ?? {}),
     JSON.stringify(record.caseHistory ?? []),

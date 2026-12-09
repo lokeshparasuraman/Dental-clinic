@@ -1,23 +1,26 @@
 /**
- * Separate authentication & password-rotation endpoints for `/clinic` and `/doctor`:
- * - GET    `?scope=clinic|doctor`: returns `{ authenticated: boolean, scope }`
- * - POST   `{ scope, password }`: verifies against salted `scrypt` hash & sets HttpOnly cookie
- * - PATCH  `{ scope, currentPassword, newPassword }`: updates salted `scrypt` hash & refreshes cookie
- * - DELETE `?scope=clinic|doctor`: signs out that portal only
+ * Separate authentication & password-rotation endpoints for `/reception`, `/doctor`, and `/pharmacy`:
+ * - GET    `?scope=reception|doctor|pharmacy`
+ * - POST   `{ scope, password }`
+ * - PATCH  `{ scope, currentPassword, newPassword }`
+ * - DELETE `?scope=reception|doctor|pharmacy`
  */
 import { NextResponse } from "next/server";
 import {
   changePortalPassword,
   createPortalSessionToken,
   getCookieName,
-  isClinicPortalAuthenticated,
   isDoctorPortalAuthenticated,
+  isPharmacyPortalAuthenticated,
+  isReceptionPortalAuthenticated,
   verifyPortalPassword,
   type PortalScope,
 } from "@/app/lib/clinicAuth";
 
 function parseScope(raw: string | null | undefined): PortalScope {
-  return raw === "doctor" ? "doctor" : "clinic";
+  if (raw === "doctor") return "doctor";
+  if (raw === "pharmacy") return "pharmacy";
+  return "reception";
 }
 
 function isSecureRequest(request: Request): boolean {
@@ -28,14 +31,16 @@ function isSecureRequest(request: Request): boolean {
   );
 }
 
+async function isScopeAuthenticated(scope: PortalScope): Promise<boolean> {
+  if (scope === "doctor") return isDoctorPortalAuthenticated();
+  if (scope === "pharmacy") return isPharmacyPortalAuthenticated();
+  return isReceptionPortalAuthenticated();
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const scope = parseScope(searchParams.get("scope"));
-  const authenticated =
-    scope === "doctor"
-      ? await isDoctorPortalAuthenticated()
-      : await isClinicPortalAuthenticated();
-
+  const authenticated = await isScopeAuthenticated(scope);
   return NextResponse.json({ authenticated, scope });
 }
 
@@ -49,13 +54,14 @@ export async function POST(request: Request) {
     const password = body.password || "";
 
     if (!(await verifyPortalPassword(scope, password))) {
+      const label =
+        scope === "doctor"
+          ? "Doctor"
+          : scope === "pharmacy"
+            ? "Pharmacy"
+            : "Reception";
       return NextResponse.json(
-        {
-          error:
-            scope === "doctor"
-              ? "Incorrect Doctor passcode. Please try again."
-              : "Incorrect Clinic passcode. Please try again.",
-        },
+        { error: `Incorrect ${label} passcode. Please try again.` },
         { status: 401 }
       );
     }
@@ -83,12 +89,7 @@ export async function PATCH(request: Request) {
       newPassword?: string;
     };
     const scope = parseScope(body.scope);
-    const authed =
-      scope === "doctor"
-        ? await isDoctorPortalAuthenticated()
-        : await isClinicPortalAuthenticated();
-
-    if (!authed) {
+    if (!(await isScopeAuthenticated(scope))) {
       return NextResponse.json({ error: "Sign-in required." }, { status: 401 });
     }
 

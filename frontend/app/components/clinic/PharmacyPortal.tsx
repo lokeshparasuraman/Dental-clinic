@@ -1,0 +1,631 @@
+/**
+ * Dedicated Pharmacy & Billing Portal (`/pharmacy`).
+ *
+ * Independent `pharmacy_portal_session` (default passcode: `pharmacy2026`).
+ * Owns all hospital financial & medicine dispensing workflows:
+ * 1. Medicine Counter — view Doctor prescriptions, dispense/sell catalog or custom medicines.
+ * 2. Billing Ledger — per-patient installments (UPI/Cash/Card/Insurance), balances, Print Bill.
+ * 3. Revenue & CSV — daily/monthly collections and Excel/CSV export.
+ */
+'use client';
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  BarChart3,
+  IndianRupee,
+  Lock,
+  LogOut,
+  Pill,
+  Plus,
+  Receipt,
+  RefreshCw,
+  Search,
+  ShoppingBag,
+  Trash2,
+  X,
+} from "lucide-react";
+import { BrandLogo } from "../BrandLogo";
+import type { StoredAppointment } from "../../lib/appointmentsStore";
+import { PHARMACY_CATALOG } from "../../lib/pharmacyCatalog";
+import { sortCases, type CaseSortOrder } from "../../lib/sortCases";
+import { IosSelect } from "../ui/IosSelect";
+import { IosSegmentedControl } from "../ui/IosSegmentedControl";
+import { BillingLedgerPanel } from "./BillingLedgerPanel";
+import { RevenueAnalytics } from "./RevenueAnalytics";
+
+type PharmacyTab = "counter" | "billing" | "revenue";
+
+const CATALOG_OPTIONS = [
+  { value: "__custom__", label: "Custom medicine (type manually)" },
+  ...PHARMACY_CATALOG.map((m) => ({
+    value: m.id,
+    label: m.name,
+    sublabel: `₹${m.unitPrice}/${m.unit}`,
+  })),
+];
+
+const SORT_OPTIONS = [
+  { value: "schedule-asc", label: "Date & Time (Earliest)" },
+  { value: "schedule-desc", label: "Date & Time (Latest)" },
+  { value: "created-desc", label: "Newest Booked" },
+  { value: "patient-id", label: "Patient ID (PT-0001 →)" },
+];
+
+const inputCls =
+  "ios-input w-full rounded-xl px-3 py-2 text-xs text-ink outline-none";
+
+export function PharmacyPortal() {
+  const [checked, setChecked] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [password, setPassword] = useState("");
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+
+  const [activeTab, setActiveTab] = useState<PharmacyTab>("counter");
+  const [appointments, setAppointments] = useState<StoredAppointment[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [query, setQuery] = useState("");
+  const [sortOrder, setSortOrder] = useState<CaseSortOrder>("schedule-asc");
+
+  // Dispense medicine inline form state
+  const [dispensingForId, setDispensingForId] = useState<string | null>(null);
+  const [catalogId, setCatalogId] = useState<string>(PHARMACY_CATALOG[0].id);
+  const [medicineName, setMedicineName] = useState(PHARMACY_CATALOG[0].name);
+  const [quantity, setQuantity] = useState("1");
+  const [unitPrice, setUnitPrice] = useState(String(PHARMACY_CATALOG[0].unitPrice));
+  const [saleNote, setSaleNote] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const loadData = useCallback(async (silent = false) => {
+    if (silent) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const res = await fetch("/api/appointments", { cache: "no-store" });
+      if (res.status === 401) {
+        setAuthenticated(false);
+        return;
+      }
+      if (!res.ok) return;
+      const data = (await res.json()) as { appointments: StoredAppointment[] };
+      setAppointments(data.appointments ?? []);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/clinic/auth?scope=pharmacy", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: { authenticated?: boolean }) => {
+        const authed = Boolean(d.authenticated);
+        setAuthenticated(authed);
+        setChecked(true);
+        if (authed) loadData(false);
+      })
+      .catch(() => setChecked(true));
+  }, [loadData]);
+
+  async function handleLogin(e: FormEvent) {
+    e.preventDefault();
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      const res = await fetch("/api/clinic/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "pharmacy", password }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setAuthError(data.error || "Invalid Pharmacy passcode.");
+        return;
+      }
+      setPassword("");
+      setAuthenticated(true);
+      await loadData(false);
+    } catch {
+      setAuthError("Could not reach server.");
+    } finally {
+      setSigningIn(false);
+    }
+  }
+
+  async function handleSignOut() {
+    await fetch("/api/clinic/auth?scope=pharmacy", { method: "DELETE" });
+    setAuthenticated(false);
+    setAppointments([]);
+  }
+
+  function handleCatalogSelect(nextId: string) {
+    setCatalogId(nextId);
+    const matched = PHARMACY_CATALOG.find((m) => m.id === nextId);
+    if (matched) {
+      setMedicineName(matched.name);
+      setUnitPrice(String(matched.unitPrice));
+    } else {
+      setMedicineName("");
+      setUnitPrice("");
+    }
+  }
+
+  async function handleDispenseSale(caseId: string, e: FormEvent) {
+    e.preventDefault();
+    setBusyId(caseId);
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/pharmacy/sales/${encodeURIComponent(caseId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          medicineName,
+          quantity,
+          unitPrice,
+          note: saleNote,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setActionError(data.error || "Could not record medicine sale.");
+        return;
+      }
+      setAppointments((prev) =>
+        prev.map((a) => (a.id === caseId ? data.appointment : a))
+      );
+      setSaleNote("");
+      setQuantity("1");
+      setDispensingForId(null);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleRemoveSale(caseId: string, saleId: string) {
+    setBusyId(caseId);
+    setActionError(null);
+    try {
+      const res = await fetch(
+        `/api/pharmacy/sales/${encodeURIComponent(caseId)}?saleId=${encodeURIComponent(saleId)}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setActionError(data.error || "Could not remove medicine item.");
+        return;
+      }
+      setAppointments((prev) =>
+        prev.map((a) => (a.id === caseId ? data.appointment : a))
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const visibleCases = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const filtered = appointments.filter((a) => {
+      if (a.status === "cancelled") return false;
+      if (!q) return true;
+      return (
+        (a.patientId || "").toLowerCase().includes(q) ||
+        a.fullName.toLowerCase().includes(q) ||
+        a.phone.toLowerCase().includes(q) ||
+        a.referenceId.toLowerCase().includes(q) ||
+        (a.medications || "").toLowerCase().includes(q)
+      );
+    });
+    return sortCases(filtered, sortOrder);
+  }, [appointments, query, sortOrder]);
+
+  if (!checked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-sm text-ink-soft">Loading Pharmacy &amp; Billing...</p>
+      </div>
+    );
+  }
+
+  if (!authenticated) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center px-5 py-12">
+        <div className="liquid-glass w-full max-w-md rounded-4xl p-7 sm:p-9">
+          <div className="flex items-center justify-between">
+            <BrandLogo />
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-semibold text-emerald-900">
+              <ShoppingBag className="h-3 w-3" />
+              Pharmacy &amp; Billing
+            </span>
+          </div>
+
+          <h1 className="mt-7 text-2xl font-semibold text-ink">
+            Pharmacy &amp; Billing Portal
+          </h1>
+          <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
+            Sign in with your Pharmacy passcode to dispense prescribed medicines, update payments,
+            and manage patient billing.
+          </p>
+
+          <form onSubmit={handleLogin} className="mt-6 space-y-4">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-ink-soft">
+                Pharmacy passcode
+              </span>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-soft" />
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter Pharmacy passcode"
+                  className="ios-input w-full rounded-2xl py-3 pr-4 pl-10 text-sm text-ink outline-none"
+                />
+              </div>
+            </label>
+
+            {authError && (
+              <p className="rounded-2xl bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
+                {authError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={signingIn}
+              className="liquid-btn w-full rounded-full py-3 text-sm font-medium text-white disabled:opacity-60"
+            >
+              {signingIn ? "Verifying..." : "Open Pharmacy & Billing"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen pb-16">
+      <header className="sticky top-0 z-30 border-b border-black/[0.06] bg-white/80 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3.5 lg:px-6">
+          <div className="flex items-center gap-2.5">
+            <BrandLogo />
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-0.5 text-[11px] font-semibold text-white">
+              <ShoppingBag className="h-3 w-3" />
+              Pharmacy &amp; Billing
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => loadData(true)}
+              disabled={refreshing}
+              className="liquid-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-ink"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium text-ink-soft hover:text-ink"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign out
+            </button>
+          </div>
+        </div>
+
+        <div className="mx-auto max-w-6xl overflow-x-auto px-5 pb-3 lg:px-6">
+          <IosSegmentedControl
+            layoutId="pharmacy-portal-tabs"
+            value={activeTab}
+            onChange={setActiveTab}
+            items={[
+              {
+                id: "counter",
+                label: "Medicine Counter",
+                icon: <Pill className="h-3.5 w-3.5" />,
+              },
+              {
+                id: "billing",
+                label: "Billing & Payments",
+                icon: <IndianRupee className="h-3.5 w-3.5" />,
+              },
+              {
+                id: "revenue",
+                label: "Revenue & CSV",
+                icon: <BarChart3 className="h-3.5 w-3.5" />,
+              },
+            ]}
+          />
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-5 pt-7 lg:px-6">
+        {activeTab === "billing" && (
+          <BillingLedgerPanel
+            appointments={appointments}
+            onAppointmentUpdated={(updated) =>
+              setAppointments((prev) =>
+                prev.map((a) => (a.id === updated.id ? updated : a))
+              )
+            }
+          />
+        )}
+
+        {activeTab === "revenue" && <RevenueAnalytics appointments={appointments} />}
+
+        {activeTab === "counter" && (
+          <div className="space-y-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative w-full sm:max-w-sm">
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-soft" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search Patient ID (PT-0001), name, phone, medicine..."
+                  className="ios-input w-full rounded-full py-2.5 pr-4 pl-10 text-xs text-ink outline-none"
+                />
+              </div>
+
+              <IosSelect
+                variant="pill"
+                align="right"
+                prefix="Sort:"
+                ariaLabel="Sort pharmacy cases"
+                value={sortOrder}
+                onChange={(v) => setSortOrder(v as CaseSortOrder)}
+                options={SORT_OPTIONS}
+                menuClassName="min-w-[230px]"
+              />
+            </div>
+
+            {actionError && (
+              <p className="rounded-2xl bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
+                {actionError}
+              </p>
+            )}
+
+            {loading ? (
+              <div className="liquid-glass rounded-3xl p-10 text-center text-sm text-ink-soft">
+                Loading patient prescriptions...
+              </div>
+            ) : visibleCases.length === 0 ? (
+              <div className="liquid-glass rounded-3xl p-10 text-center text-sm text-ink-soft">
+                No active patient cases found.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {visibleCases.map((appt) => {
+                  const rxList = appt.prescriptions ?? [];
+                  const sales = appt.pharmacySales ?? [];
+                  const medTotal = sales.reduce((s, m) => s + m.total, 0);
+                  const isDispensing = dispensingForId === appt.id;
+                  const isBusy = busyId === appt.id;
+
+                  return (
+                    <article key={appt.id} className="liquid-glass rounded-3xl p-5 sm:p-6">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-full bg-ink px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white">
+                              {appt.patientId}
+                            </span>
+                            <span className="font-mono text-xs text-ink-soft">
+                              {appt.referenceId}
+                            </span>
+                            {medTotal > 0 && (
+                              <span className="rounded-full bg-emerald-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900">
+                                Pharmacy: ₹{medTotal.toLocaleString("en-IN")}
+                              </span>
+                            )}
+                          </div>
+                          <h2 className="text-lg font-semibold text-ink">
+                            {appt.fullName}{" "}
+                            <span className="text-sm font-normal text-ink-soft">
+                              · {appt.phone}
+                            </span>
+                          </h2>
+                          <p className="text-xs text-ink-soft">
+                            {appt.customIssue || appt.serviceTitle}
+                            {appt.assignedDoctor ? ` · ${appt.assignedDoctor}` : ""}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActionError(null);
+                              setDispensingForId(isDispensing ? null : appt.id);
+                            }}
+                            className="liquid-btn inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-white"
+                          >
+                            {isDispensing ? (
+                              <X className="h-3.5 w-3.5" />
+                            ) : (
+                              <Plus className="h-3.5 w-3.5" />
+                            )}
+                            {isDispensing ? "Cancel" : "Dispense / Buy Medicine"}
+                          </button>
+
+                          <Link
+                            href={`/reception/print/${encodeURIComponent(appt.id)}?type=invoice`}
+                            target="_blank"
+                            className="liquid-pill inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-ink"
+                          >
+                            <Receipt className="h-3.5 w-3.5 text-emerald-700" />
+                            Print Bill
+                          </Link>
+                        </div>
+                      </div>
+
+                      {/* Doctor Prescribed Medicines (Read-Only Reference for Pharmacy) */}
+                      <div className="mt-4 rounded-2xl bg-purple-50/70 p-3.5">
+                        <p className="flex items-center gap-1.5 text-xs font-semibold text-purple-950">
+                          <Pill className="h-3.5 w-3.5 text-purple-700" />
+                          Doctor&apos;s Prescription ({rxList.length})
+                        </p>
+                        {rxList.length > 0 ? (
+                          <ul className="mt-2 space-y-1 text-xs text-purple-950">
+                            {rxList.map((rx) => (
+                              <li key={rx.id}>
+                                <strong>{rx.medicine}</strong> {rx.dosage} · {rx.frequency} ·{" "}
+                                {rx.duration}
+                                {rx.instructions ? ` (${rx.instructions})` : ""}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mt-1.5 text-xs text-ink-soft">
+                            {appt.medications || "No medicines prescribed by Doctor yet."}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Dispensed / Purchased Medicines List */}
+                      {sales.length > 0 && (
+                        <div className="mt-3 rounded-2xl bg-emerald-50/60 p-3.5">
+                          <p className="text-xs font-semibold text-emerald-950">
+                            Dispensed / Purchased Medicines (Subtotal: ₹
+                            {medTotal.toLocaleString("en-IN")})
+                          </p>
+                          <ul className="mt-2 space-y-1.5">
+                            {sales.map((s) => (
+                              <li
+                                key={s.id}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-black/[0.05]"
+                              >
+                                <span>
+                                  <strong className="text-ink">{s.medicineName}</strong> ×{" "}
+                                  {s.quantity} @ ₹{s.unitPrice.toLocaleString("en-IN")} ={" "}
+                                  <strong className="text-emerald-800">
+                                    ₹{s.total.toLocaleString("en-IN")}
+                                  </strong>
+                                  {s.note ? (
+                                    <span className="text-ink-soft"> · {s.note}</span>
+                                  ) : null}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleRemoveSale(appt.id, s.id)}
+                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-red-700 hover:underline"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                  Remove
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {/* Inline Dispense / Sell Medicine Form */}
+                      {isDispensing && (
+                        <form
+                          onSubmit={(e) => handleDispenseSale(appt.id, e)}
+                          className="mt-3 grid gap-2.5 rounded-2xl bg-white/90 p-4 ring-1 ring-black/[0.08] sm:grid-cols-4"
+                        >
+                          <div className="sm:col-span-2">
+                            <span className="mb-1 block text-[11px] font-medium text-ink-soft">
+                              Select Medicine from Pharmacy Stock
+                            </span>
+                            <IosSelect
+                              value={catalogId}
+                              onChange={handleCatalogSelect}
+                              options={CATALOG_OPTIONS}
+                            />
+                          </div>
+
+                          <label className="block">
+                            <span className="mb-1 block text-[11px] font-medium text-ink-soft">
+                              Quantity
+                            </span>
+                            <input
+                              required
+                              type="number"
+                              min={1}
+                              value={quantity}
+                              onChange={(e) => setQuantity(e.target.value)}
+                              className={inputCls}
+                            />
+                          </label>
+
+                          <label className="block">
+                            <span className="mb-1 block text-[11px] font-medium text-ink-soft">
+                              Unit Price (₹)
+                            </span>
+                            <input
+                              required
+                              type="number"
+                              min={1}
+                              value={unitPrice}
+                              onChange={(e) => setUnitPrice(e.target.value)}
+                              className={inputCls}
+                            />
+                          </label>
+
+                          {catalogId === "__custom__" && (
+                            <label className="block sm:col-span-2">
+                              <span className="mb-1 block text-[11px] font-medium text-ink-soft">
+                                Custom Medicine Name *
+                              </span>
+                              <input
+                                required
+                                value={medicineName}
+                                onChange={(e) => setMedicineName(e.target.value)}
+                                placeholder="e.g., Augmentin Duo 625mg"
+                                className={inputCls}
+                              />
+                            </label>
+                          )}
+
+                          <label
+                            className={`block ${
+                              catalogId === "__custom__" ? "sm:col-span-2" : "sm:col-span-4"
+                            }`}
+                          >
+                            <span className="mb-1 block text-[11px] font-medium text-ink-soft">
+                              Batch / Note (optional)
+                            </span>
+                            <input
+                              value={saleNote}
+                              onChange={(e) => setSaleNote(e.target.value)}
+                              placeholder="Batch #, expiry, or patient instruction..."
+                              className={inputCls}
+                            />
+                          </label>
+
+                          <div className="flex items-center justify-between pt-1 sm:col-span-4">
+                            <p className="text-xs font-semibold text-ink">
+                              Line Total: ₹
+                              {(
+                                (Number(quantity) || 0) * (Number(unitPrice) || 0)
+                              ).toLocaleString("en-IN")}
+                            </p>
+                            <button
+                              type="submit"
+                              disabled={isBusy}
+                              className="liquid-btn rounded-full px-5 py-2 text-xs font-medium text-white disabled:opacity-50"
+                            >
+                              {isBusy ? "Saving..." : "Add to Patient Bill"}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

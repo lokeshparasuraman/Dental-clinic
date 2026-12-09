@@ -17,7 +17,6 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
-  BarChart3,
   Calendar,
   CalendarClock,
   CheckCircle2,
@@ -25,14 +24,12 @@ import {
   Clock,
   FileText,
   History,
-  IndianRupee,
   Lock,
   LogOut,
   MessageCircle,
   Phone,
   Pill,
   Plus,
-  Receipt,
   RefreshCw,
   Search,
   Server,
@@ -51,8 +48,6 @@ import {
 } from "../../lib/services";
 import type {
   AppointmentStatus,
-  PaymentMethod,
-  PaymentStatus,
   StoredAppointment,
   StoreMeta,
   ToothCondition,
@@ -61,22 +56,13 @@ import type { ClinicSettings } from "../../lib/settingsStore";
 import { DentalChart } from "./DentalChart";
 import { PatientsDirectory } from "./PatientsDirectory";
 import { ScheduleAndRevisits } from "./ScheduleAndRevisits";
-import { RevenueAnalytics } from "./RevenueAnalytics";
 import { ClinicSettingsPanel } from "./ClinicSettingsPanel";
-import { BillingLedgerPanel } from "./BillingLedgerPanel";
 import { sortCases, type CaseSortOrder } from "../../lib/sortCases";
 import { IosSelect, type IosSelectGroup } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
 
 type FilterStatus = "all" | AppointmentStatus;
-type PortalTab =
-  | "cases"
-  | "billing"
-  | "revisits"
-  | "schedule"
-  | "patients"
-  | "revenue"
-  | "settings";
+type PortalTab = "cases" | "revisits" | "schedule" | "patients" | "settings";
 
 const MEDICAL_ALERT_OPTIONS = [
   "Diabetes",
@@ -129,12 +115,6 @@ const STATUS_MAP = Object.fromEntries(
   STATUS_OPTIONS.map((s) => [s.id, s])
 ) as Record<AppointmentStatus, (typeof STATUS_OPTIONS)[number]>;
 
-const PAYMENT_META: Record<PaymentStatus, { label: string; cls: string }> = {
-  unpaid: { label: "Unpaid", cls: "bg-black/[0.05] text-ink-soft" },
-  partial: { label: "Partial", cls: "bg-amber-100/80 text-amber-900" },
-  paid: { label: "Paid", cls: "bg-emerald-100/80 text-emerald-900" },
-};
-
 interface CaseEditorDraft {
   status: AppointmentStatus;
   confirmedDate: string;
@@ -145,10 +125,6 @@ interface CaseEditorDraft {
   medications: string;
   revisitDate: string;
   revisitReason: string;
-  treatmentFee: string;
-  amountPaid: string;
-  paymentStatus: PaymentStatus;
-  paymentMethod: PaymentMethod;
   medicalAlerts: string[];
   dentalChart: Record<string, ToothCondition>;
   clinicNotes: string;
@@ -267,7 +243,7 @@ export function ClinicDashboard() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/clinic/auth?scope=clinic", { cache: "no-store" })
+    fetch("/api/clinic/auth?scope=reception", { cache: "no-store" })
       .then((r) => r.json())
       .then((d: { authenticated?: boolean }) => {
         const isAuthed = Boolean(d.authenticated);
@@ -294,7 +270,7 @@ export function ClinicDashboard() {
       const res = await fetch("/api/clinic/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scope: "clinic", password }),
+        body: JSON.stringify({ scope: "reception", password }),
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
@@ -313,7 +289,7 @@ export function ClinicDashboard() {
   }
 
   async function handleLogout() {
-    await fetch("/api/clinic/auth?scope=clinic", { method: "DELETE" });
+    await fetch("/api/clinic/auth?scope=reception", { method: "DELETE" });
     setAuthenticated(false);
     setAppointments([]);
   }
@@ -398,13 +374,6 @@ export function ClinicDashboard() {
       medications: appt.medications || "",
       revisitDate: appt.revisitDate || "",
       revisitReason: appt.revisitReason || "",
-      treatmentFee:
-        appt.treatmentFee !== undefined
-          ? String(appt.treatmentFee)
-          : String(appt.basePrice),
-      amountPaid: appt.amountPaid !== undefined ? String(appt.amountPaid) : "",
-      paymentStatus: appt.paymentStatus ?? "unpaid",
-      paymentMethod: appt.paymentMethod ?? "upi",
       medicalAlerts: [...(appt.medicalAlerts ?? [])],
       dentalChart: { ...(appt.dentalChart ?? {}) },
       clinicNotes: appt.clinicNotes || "",
@@ -465,21 +434,21 @@ export function ClinicDashboard() {
           <div className="flex items-center justify-between">
             <BrandLogo />
             <span className="rounded-full bg-black/[0.06] px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
-              Clinic Portal
+              Reception Portal
             </span>
           </div>
 
           <h1 className="mt-7 text-2xl font-semibold text-ink">
-            Clinic Portal Sign In
+            Reception Portal Sign In
           </h1>
           <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
-            Enter your Clinic passcode to manage appointments, schedules, patients, billing, and settings.
+            Enter your Reception passcode to manage appointments, walk-ins, schedules, and patient check-ins.
           </p>
 
           <form onSubmit={handleLogin} className="mt-6 space-y-4">
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-ink-soft">
-                Clinic passcode
+                Reception passcode
               </span>
               <div className="relative">
                 <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-soft" />
@@ -488,7 +457,7 @@ export function ClinicDashboard() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter Clinic passcode"
+                  placeholder="Enter Reception passcode"
                   className="w-full rounded-2xl border border-black/10 bg-white/80 py-3 pr-4 pl-10 text-sm text-ink outline-none focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/12"
                 />
               </div>
@@ -515,11 +484,9 @@ export function ClinicDashboard() {
 
   const navTabs: { id: PortalTab; label: string; icon: typeof ClipboardEdit }[] = [
     { id: "cases", label: `Cases (${appointments.length})`, icon: ClipboardEdit },
-    { id: "billing", label: "Billing Ledger", icon: IndianRupee },
     { id: "revisits", label: `Re-visits (${counts.revisit})`, icon: CalendarClock },
     { id: "schedule", label: "Doctor Schedule", icon: Calendar },
     { id: "patients", label: "Patients", icon: Users },
-    { id: "revenue", label: "Revenue & CSV", icon: BarChart3 },
     { id: "settings", label: "Settings", icon: Settings },
   ];
 
@@ -532,7 +499,7 @@ export function ClinicDashboard() {
           <div className="flex items-center gap-2.5">
             <BrandLogo />
             <span className="rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-medium text-white">
-              Clinic Portal
+              Reception Portal
             </span>
           </div>
 
@@ -610,17 +577,6 @@ export function ClinicDashboard() {
       </header>
 
       <main className="mx-auto max-w-6xl px-5 pt-7 lg:px-6">
-        {activeTab === "billing" && (
-          <BillingLedgerPanel
-            appointments={appointments}
-            onAppointmentUpdated={(updated) =>
-              setAppointments((prev) =>
-                prev.map((item) => (item.id === updated.id ? updated : item))
-              )
-            }
-          />
-        )}
-
         {activeTab === "patients" && <PatientsDirectory appointments={appointments} />}
 
         {activeTab === "revisits" && settings && (
@@ -640,8 +596,6 @@ export function ClinicDashboard() {
             buildWhatsApp={(a) => buildPatientWhatsAppHref(a, clinicDisplayName)}
           />
         )}
-
-        {activeTab === "revenue" && <RevenueAnalytics appointments={appointments} />}
 
         {activeTab === "settings" && settings && (
           <ClinicSettingsPanel settings={settings} onSaved={setSettings} />
@@ -868,7 +822,6 @@ export function ClinicDashboard() {
               ) : (
                 filtered.map((appt) => {
                   const badge = STATUS_MAP[appt.status] ?? STATUS_MAP.pending;
-                  const payment = PAYMENT_META[appt.paymentStatus ?? "unpaid"];
                   const isBusy = busyId === appt.id;
                   const isEditing = editingId === appt.id && draft !== null;
                   const affectedTeeth = Object.entries(appt.dentalChart ?? {}).filter(
@@ -897,14 +850,6 @@ export function ClinicDashboard() {
                             <span className="rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[11px] font-medium text-ink-soft">
                               {appt.patientType === "returning" ? "Returning" : "New patient"}
                             </span>
-                            {appt.treatmentFee !== undefined && (
-                              <span
-                                className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${payment.cls}`}
-                              >
-                                <IndianRupee className="h-3 w-3" />
-                                {appt.treatmentFee.toLocaleString("en-IN")} · {payment.label}
-                              </span>
-                            )}
                             <span className="text-[11px] text-ink-soft">
                               Booked {formatDateTime(appt.createdAt)}
                             </span>
@@ -1102,20 +1047,12 @@ export function ClinicDashboard() {
 
                           <div className="flex gap-1.5">
                             <Link
-                              href={`/clinic/print/${encodeURIComponent(appt.id)}?type=rx`}
+                              href={`/reception/print/${encodeURIComponent(appt.id)}?type=rx`}
                               target="_blank"
                               className="liquid-pill inline-flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-medium text-ink transition hover:bg-white"
                             >
                               <FileText className="h-3.5 w-3.5 text-accent" />
                               Print Rx
-                            </Link>
-                            <Link
-                              href={`/clinic/print/${encodeURIComponent(appt.id)}?type=invoice`}
-                              target="_blank"
-                              className="liquid-pill inline-flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-medium text-ink transition hover:bg-white"
-                            >
-                              <Receipt className="h-3.5 w-3.5 text-emerald-700" />
-                              Print Bill
                             </Link>
                           </div>
                         </div>
@@ -1273,79 +1210,6 @@ export function ClinicDashboard() {
                                 className={`${fieldInputClass} disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-ink-soft`}
                               />
                             </label>
-
-                            <label className="block">
-                              <span className="mb-1 block text-[11px] font-medium text-ink-soft">
-                                Final Fee (₹)
-                              </span>
-                              <input
-                                type="number"
-                                min={0}
-                                value={draft.treatmentFee}
-                                onChange={(e) =>
-                                  setDraft({ ...draft, treatmentFee: e.target.value })
-                                }
-                                className={fieldInputClass}
-                              />
-                            </label>
-
-                            <label className="block">
-                              <span className="mb-1 block text-[11px] font-medium text-ink-soft">
-                                Amount Paid (₹)
-                              </span>
-                              <input
-                                type="number"
-                                min={0}
-                                value={draft.amountPaid}
-                                onChange={(e) =>
-                                  setDraft({ ...draft, amountPaid: e.target.value })
-                                }
-                                placeholder="0"
-                                className={fieldInputClass}
-                              />
-                            </label>
-
-                            <div className="block">
-                              <span className="mb-1 block text-[11px] font-medium text-ink-soft">
-                                Payment Status
-                              </span>
-                              <IosSelect
-                                value={draft.paymentStatus}
-                                onChange={(v) =>
-                                  setDraft({
-                                    ...draft,
-                                    paymentStatus: v as PaymentStatus,
-                                  })
-                                }
-                                options={[
-                                  { value: "unpaid", label: "Unpaid", dotClass: "bg-zinc-400" },
-                                  { value: "partial", label: "Partial", dotClass: "bg-amber-500" },
-                                  { value: "paid", label: "Paid", dotClass: "bg-emerald-500" },
-                                ]}
-                              />
-                            </div>
-
-                            <div className="block">
-                              <span className="mb-1 block text-[11px] font-medium text-ink-soft">
-                                Payment Mode
-                              </span>
-                              <IosSelect
-                                align="right"
-                                value={draft.paymentMethod}
-                                onChange={(v) =>
-                                  setDraft({
-                                    ...draft,
-                                    paymentMethod: v as PaymentMethod,
-                                  })
-                                }
-                                options={[
-                                  { value: "upi", label: "UPI" },
-                                  { value: "cash", label: "Cash" },
-                                  { value: "card", label: "Card" },
-                                  { value: "insurance", label: "Insurance" },
-                                ]}
-                              />
-                            </div>
                           </div>
 
                           {/* Medical Alerts Multi-Toggle */}
@@ -1420,10 +1284,6 @@ export function ClinicDashboard() {
                                       diagnosis: draft.diagnosis,
                                       revisitDate: draft.revisitDate,
                                       revisitReason: draft.revisitReason,
-                                      treatmentFee: draft.treatmentFee,
-                                      amountPaid: draft.amountPaid,
-                                      paymentStatus: draft.paymentStatus,
-                                      paymentMethod: draft.paymentMethod,
                                       medicalAlerts: draft.medicalAlerts,
                                       dentalChart: draft.dentalChart,
                                       clinicNotes: draft.clinicNotes,

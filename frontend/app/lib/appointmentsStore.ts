@@ -13,6 +13,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import type { AppointmentPayload } from "./automation";
 import { resolveOrCreatePatient } from "./patientsStore";
+import type { PharmacySaleItem } from "./pharmacyCatalog";
 
 export type AppointmentStatus =
   | "pending"
@@ -82,6 +83,7 @@ export interface StoredAppointment extends AppointmentPayload {
   paymentStatus?: PaymentStatus;
   paymentMethod?: PaymentMethod;
   payments?: PaymentTransaction[];
+  pharmacySales?: PharmacySaleItem[];
   medicalAlerts?: string[];
   dentalChart?: Record<string, ToothCondition>;
   caseHistory?: CaseHistoryEntry[];
@@ -107,6 +109,7 @@ export interface AppointmentPatch {
   paymentStatus?: PaymentStatus;
   paymentMethod?: PaymentMethod;
   payments?: PaymentTransaction[];
+  pharmacySales?: PharmacySaleItem[];
   medicalAlerts?: string[];
   dentalChart?: Record<string, ToothCondition>;
   historySummary?: string;
@@ -276,6 +279,7 @@ export async function createAppointment(
     status: "pending",
     paymentStatus: "unpaid",
     payments: [],
+    pharmacySales: [],
     prescriptions: [],
     caseHistory: [
       {
@@ -412,6 +416,7 @@ export async function updateAppointment(
     ...(patch.paymentStatus !== undefined ? { paymentStatus: patch.paymentStatus } : {}),
     ...(patch.paymentMethod !== undefined ? { paymentMethod: patch.paymentMethod } : {}),
     ...(patch.payments !== undefined ? { payments: patch.payments } : {}),
+    ...(patch.pharmacySales !== undefined ? { pharmacySales: patch.pharmacySales } : {}),
     ...(patch.medicalAlerts !== undefined ? { medicalAlerts: patch.medicalAlerts } : {}),
     ...(patch.dentalChart !== undefined ? { dentalChart: patch.dentalChart } : {}),
     caseHistory: nextHistory,

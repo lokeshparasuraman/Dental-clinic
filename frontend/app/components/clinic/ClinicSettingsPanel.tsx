@@ -39,7 +39,7 @@ export function ClinicSettingsPanel({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          scope: "clinic",
+          scope: "reception",
           currentPassword,
           newPassword,
         }),
@@ -53,7 +53,7 @@ export function ClinicSettingsPanel({
       setNewPassword("");
       setPwMessage({
         ok: true,
-        text: "Clinic Portal password updated and stored securely with salted scrypt hashing.",
+        text: "Reception Portal password updated and stored securely with salted scrypt hashing.",
       });
     } finally {
       setPwSaving(false);
@@ -326,7 +326,7 @@ export function ClinicSettingsPanel({
       <div className="liquid-glass rounded-3xl p-5 sm:p-6">
         <h2 className="flex items-center gap-1.5 text-base font-semibold text-ink">
           <KeyRound className="h-4 w-4 text-accent" />
-          Change Clinic Portal Password
+          Change Reception Portal Password
         </h2>
         <p className="mt-0.5 text-xs text-ink-soft">
           Stored securely in <code>data/auth.json</code> using salted <code>scrypt</code> hashing
@@ -367,7 +367,7 @@ export function ClinicSettingsPanel({
             onClick={handlePasswordChange}
             className="liquid-pill inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-medium text-ink disabled:opacity-50"
           >
-            {pwSaving ? "Updating..." : "Update Clinic Password"}
+            {pwSaving ? "Updating..." : "Update Reception Password"}
           </button>
           {pwMessage && (
             <p
