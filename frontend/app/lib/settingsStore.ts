@@ -14,6 +14,28 @@ export interface DoctorProfile {
   name: string;
   specialty: string;
   registrationNo: string;
+  /** Individual scheduling link for this doctor's own dashboard */
+  calendlyUrl?: string;
+  /** Server-side Personal Access Token (never exposed to browser responses) */
+  calendlyToken?: string;
+  calendlyUserUri?: string;
+  calendlyEventTypeUri?: string;
+  calendlyEventTypeName?: string;
+  /** Public boolean derived on server indicating whether API token is connected */
+  calendlyConnected?: boolean;
+  /** Per-doctor Google Apps Script auto-sync URL (optional fallback) */
+  calendarSyncWebhookUrl?: string;
+}
+
+/** Strips sensitive server-only tokens before returning doctor profiles to the browser. */
+export function sanitizeDoctorsForClient(doctors: DoctorProfile[]): DoctorProfile[] {
+  return doctors.map((d) => {
+    const { calendlyToken, ...rest } = d;
+    return {
+      ...rest,
+      calendlyConnected: Boolean(calendlyToken && d.calendlyEventTypeUri),
+    };
+  });
 }
 
 export interface ClinicSettings {
@@ -29,6 +51,7 @@ export interface ClinicSettings {
   upiId: string;
   autoRemindersEnabled: boolean;
   lastAutoReminderRun?: string;
+  calendlyUrl?: string;
   doctors: DoctorProfile[];
   chairs: string[];
   servicePriceOverrides: Record<string, number>;

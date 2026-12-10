@@ -16,7 +16,11 @@ const IOS_SPRING = {
   mass: 0.85,
 };
 
-/** Smooth Apple iOS animated expand/collapse wrapper for inline forms, editors, and archives. */
+/**
+ * Smooth Apple iOS animated expand/collapse wrapper for inline forms, editors, and expandable cards.
+ * Uses `overflow: hidden` ONLY while animating height, then switches to `overflow: visible`
+ * once open so nested dropdown popovers (`IosSelect`) are never clipped.
+ */
 export function IosCollapse({
   open,
   children,
@@ -26,6 +30,8 @@ export function IosCollapse({
   children: ReactNode;
   className?: string;
 }) {
+  const [settledOpen, setSettledOpen] = useState(open);
+
   return (
     <AnimatePresence initial={false}>
       {open && (
@@ -33,13 +39,59 @@ export function IosCollapse({
           initial={{ opacity: 0, height: 0, y: -6 }}
           animate={{ opacity: 1, height: "auto", y: 0 }}
           exit={{ opacity: 0, height: 0, y: -6 }}
-          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className={`overflow-hidden ${className}`}
+          transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+          onAnimationStart={() => setSettledOpen(false)}
+          onAnimationComplete={() => setSettledOpen(true)}
+          style={{ overflow: settledOpen ? "visible" : "hidden" }}
+          className={className}
         >
           {children}
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+/** Apple iOS spring-rotating expand/collapse chevron button. */
+export function IosExpandChevron({
+  expanded,
+  onClick,
+  ariaLabel = "Toggle patient details",
+}: {
+  expanded: boolean;
+  onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  ariaLabel?: string;
+}) {
+  return (
+    <motion.button
+      type="button"
+      aria-label={ariaLabel}
+      aria-expanded={expanded}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick?.(e);
+      }}
+      animate={{ rotate: expanded ? 180 : 0 }}
+      transition={IOS_SPRING}
+      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
+        expanded
+          ? "bg-accent text-white shadow-[0_3px_10px_rgba(0,113,227,0.35)]"
+          : "bg-black/[0.06] text-ink/75 hover:bg-accent/15 hover:text-accent group-hover:bg-accent/12 group-hover:text-accent"
+      }`}
+    >
+      <svg
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-4 w-4"
+        aria-hidden="true"
+      >
+        <path d="M5.5 7.75L10 12.25L14.5 7.75" />
+      </svg>
+    </motion.button>
   );
 }
 
@@ -109,9 +161,10 @@ export function IosFilterPills<T extends string>({
 }
 
 /**
- * Apple iOS Refresh Button with visible circular loader spinner (`Loader2`),
- * minimum spin duration (so fast local responses still give clear tactile feedback),
- * and brief green checkmark confirmation.
+ * Apple iOS Refresh Button with zero layout shift & smooth Framer Motion icon morphing.
+ * - Fixed dimensions (`h-9 w-9 sm:w-[106px]`) so clicking Refresh NEVER wraps the header
+ *   or shifts neighboring buttons on any screen size.
+ * - Smooth spring-animated icon transitions (`RefreshCw` -> spinning `Loader2` -> `Check`).
  */
 export function IosRefreshButton({
   onRefresh,
@@ -124,12 +177,13 @@ export function IosRefreshButton({
   const [justUpdated, setJustUpdated] = useState(false);
 
   const isBusy = spinning || refreshing;
+  const stateKey = isBusy ? "busy" : justUpdated ? "done" : "idle";
 
   async function handleClick() {
     if (isBusy) return;
     setSpinning(true);
     setJustUpdated(false);
-    const minSpin = new Promise((resolve) => setTimeout(resolve, 450));
+    const minSpin = new Promise((resolve) => setTimeout(resolve, 480));
     try {
       const [result] = await Promise.all([Promise.resolve(onRefresh()), minSpin]);
       if (result !== false) {
@@ -146,26 +200,62 @@ export function IosRefreshButton({
   return (
     <motion.button
       type="button"
-      whileTap={{ scale: 0.94 }}
+      whileTap={{ scale: 0.93 }}
+      transition={IOS_SPRING}
       onClick={handleClick}
       disabled={isBusy}
       aria-busy={isBusy}
-      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all disabled:cursor-wait ${
+      aria-label={isBusy ? "Refreshing" : justUpdated ? "Updated" : "Refresh"}
+      title={isBusy ? "Refreshing..." : justUpdated ? "Updated" : "Refresh"}
+      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-colors duration-200 disabled:cursor-wait sm:w-[108px] sm:px-3.5 ${
         isBusy
-          ? "bg-accent text-white shadow-[0_3px_10px_rgba(0,113,227,0.35)]"
+          ? "bg-accent text-white shadow-[0_3px_12px_rgba(0,113,227,0.38)]"
           : justUpdated
-            ? "bg-emerald-600 text-white shadow-sm"
+            ? "bg-emerald-600 text-white shadow-[0_3px_12px_rgba(5,150,105,0.35)]"
             : "liquid-pill text-ink hover:bg-white"
       }`}
     >
-      {isBusy ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-      ) : justUpdated ? (
-        <Check className="h-3.5 w-3.5" />
-      ) : (
-        <RefreshCw className="h-3.5 w-3.5" />
-      )}
-      <span>{isBusy ? "Refreshing..." : justUpdated ? "Updated" : "Refresh"}</span>
+      <span className="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+        <AnimatePresence mode="wait" initial={false}>
+          {stateKey === "busy" ? (
+            <motion.span
+              key="busy"
+              initial={{ opacity: 0, scale: 0.5, rotate: -60 }}
+              animate={{ opacity: 1, scale: 1, rotate: 0 }}
+              exit={{ opacity: 0, scale: 0.5, rotate: 60 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              className="flex items-center justify-center"
+            >
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            </motion.span>
+          ) : stateKey === "done" ? (
+            <motion.span
+              key="done"
+              initial={{ opacity: 0, scale: 0.4 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.4 }}
+              transition={IOS_SPRING}
+              className="flex items-center justify-center"
+            >
+              <Check className="h-3.5 w-3.5" />
+            </motion.span>
+          ) : (
+            <motion.span
+              key="idle"
+              initial={{ opacity: 0, scale: 0.6, rotate: -45 }}
+              animate={{ opacity: 1, scale: 1, rotate: 0 }}
+              exit={{ opacity: 0, scale: 0.6, rotate: 45 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              className="flex items-center justify-center"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </motion.span>
+          )}
+        </AnimatePresence>
+      </span>
+      <span className="hidden whitespace-nowrap sm:inline">
+        {isBusy ? "Syncing" : justUpdated ? "Updated" : "Refresh"}
+      </span>
     </motion.button>
   );
 }

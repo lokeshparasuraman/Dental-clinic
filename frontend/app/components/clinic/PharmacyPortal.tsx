@@ -36,6 +36,7 @@ import { IosSelect } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
 import {
   IosCollapse,
+  IosExpandChevron,
   IosRefreshButton,
   IosSwitch,
   IosTabTransition,
@@ -77,6 +78,9 @@ export function PharmacyPortal() {
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   const [sortOrder, setSortOrder] = useState<CaseSortOrder>("schedule-asc");
+
+  // Compact list expand/collapse state (show only important info until clicked)
+  const [expandedCaseId, setExpandedCaseId] = useState<string | null>(null);
 
   // Dispense medicine inline form state
   const [dispensingForId, setDispensingForId] = useState<string | null>(null);
@@ -428,17 +432,18 @@ export function PharmacyPortal() {
 
   return (
     <div className="min-h-screen pb-16">
-      <header className="sticky top-0 z-30 border-b border-black/[0.06] bg-white/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3.5 lg:px-6">
-          <div className="flex items-center gap-2.5">
+      <header className="sticky top-0 z-30 border-b border-black/[0.06] bg-white/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-5 lg:px-6">
+          <div className="flex min-w-0 items-center gap-2">
             <BrandLogo />
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-0.5 text-[11px] font-semibold text-white">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-[11px] font-semibold text-white">
               <ShoppingBag className="h-3 w-3" />
-              Pharmacy &amp; Billing
+              <span className="sm:hidden">Pharmacy</span>
+              <span className="hidden sm:inline">Pharmacy &amp; Billing</span>
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <IosRefreshButton
               refreshing={refreshing}
               onRefresh={() => loadData(true)}
@@ -446,10 +451,12 @@ export function PharmacyPortal() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium text-ink-soft hover:text-ink"
+              aria-label="Sign out"
+              title="Sign out"
+              className="inline-flex h-9 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-ink-soft hover:bg-black/[0.05] hover:text-ink sm:px-3"
             >
               <LogOut className="h-3.5 w-3.5" />
-              Sign out
+              <span className="hidden sm:inline">Sign out</span>
             </button>
           </div>
         </div>
@@ -545,17 +552,82 @@ export function PharmacyPortal() {
                   const sales = appt.pharmacySales ?? [];
                   const bill = calculateCaseBill(appt);
                   const medTotal = bill.counterMedTotal;
+                  const isExpanded = expandedCaseId === appt.id;
                   const isDispensing = dispensingForId === appt.id;
                   const isBusy = busyId === appt.id;
+                  const isPaid = appt.paymentStatus === "paid";
 
                   return (
-                    <article key={appt.id} className="liquid-glass rounded-3xl p-5 sm:p-6">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="space-y-1">
+                    <article
+                      key={appt.id}
+                      className={`liquid-glass rounded-3xl p-4 transition-all duration-200 sm:p-5 ${
+                        isExpanded
+                          ? "ring-2 ring-accent/30 shadow-[0_18px_42px_-16px_rgba(0,113,227,0.18)]"
+                          : "hover:shadow-[0_14px_34px_-12px_rgba(15,23,42,0.12)]"
+                      }`}
+                    >
+                      {/* Compact Patient Row (Click Anywhere on Bar OR Directly on Arrow) */}
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() =>
+                          setExpandedCaseId(isExpanded ? null : appt.id)
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setExpandedCaseId(isExpanded ? null : appt.id);
+                          }
+                        }}
+                        aria-expanded={isExpanded}
+                        className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl text-left"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="rounded-full bg-ink px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white">
                               {appt.patientId}
                             </span>
+                            <span className="text-sm font-semibold text-ink sm:text-base">
+                              {appt.fullName}
+                            </span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                                isPaid
+                                  ? "bg-emerald-100/90 text-emerald-900"
+                                  : "bg-amber-100/90 text-amber-900"
+                              }`}
+                            >
+                              {isPaid
+                                ? `Paid ₹${bill.grandTotal.toLocaleString("en-IN")}`
+                                : `Pending ₹${bill.grandTotal.toLocaleString("en-IN")}`}
+                            </span>
+                            {bill.unpricedRxCount > 0 && (
+                              <span className="rounded-full bg-purple-100/90 px-2.5 py-0.5 text-[10px] font-semibold text-purple-900">
+                                {bill.unpricedRxCount} Rx to price
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate text-xs text-ink-soft">
+                            {appt.customIssue || appt.serviceTitle} · Rx: {rxList.length} item
+                            {rxList.length === 1 ? "" : "s"}
+                          </p>
+                        </div>
+
+                        <IosExpandChevron
+                          expanded={isExpanded}
+                          ariaLabel={`${isExpanded ? "Collapse" : "Expand"} details for ${appt.fullName}`}
+                          onClick={() =>
+                            setExpandedCaseId(isExpanded ? null : appt.id)
+                          }
+                        />
+                      </div>
+
+                      {/* Full Patient Pharmacy & Billing Details (Expanded on Click) */}
+                      <IosCollapse open={isExpanded}>
+                      <div className="mt-4 border-t border-black/[0.06] pt-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono text-xs text-ink-soft">
                               {appt.referenceId}
                             </span>
@@ -924,6 +996,8 @@ export function PharmacyPortal() {
                             </button>
                           </div>
                         </form>
+                      </IosCollapse>
+                      </div>
                       </IosCollapse>
                     </article>
                   );

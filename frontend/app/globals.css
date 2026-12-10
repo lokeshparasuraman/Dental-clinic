@@ -31,6 +31,26 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
+/* Universal Apple iOS tactile spring press animation for all clickable buttons */
+button:not(:disabled),
+a.liquid-pill,
+a.liquid-btn {
+  cursor: pointer;
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    border-color 180ms ease,
+    opacity 180ms ease;
+}
+
+button:not(:disabled):active,
+a.liquid-pill:active,
+a.liquid-btn:active {
+  transform: scale(0.955);
+}
+
 /* Keeps anchored sections clear of the fixed floating header */
 section[id] {
   scroll-margin-top: 96px;

@@ -49,10 +49,14 @@ import type {
   ToothCondition,
 } from "../../lib/appointmentsStore";
 import type { PatientRecord } from "../../lib/patientsStore";
+import type { DoctorProfile } from "../../lib/settingsStore";
+import type { DoctorAvailabilityEntry } from "../../lib/availabilityUtils";
 import { notifyClinicDataChanged, useClinicLiveSync } from "../../lib/clinicSync";
 import { sortCases, type CaseSortOrder } from "../../lib/sortCases";
 import { calculateCaseBill } from "../../lib/billingSummary";
 import { DoctorPatientsPanel } from "./DoctorPatientsPanel";
+import { DoctorCalendarPanel } from "./DoctorCalendarPanel";
+import { PatientReportsSection } from "./PatientReportsSection";
 import { DentalChart } from "./DentalChart";
 import { RevenueAnalytics } from "./RevenueAnalytics";
 import {
@@ -63,6 +67,7 @@ import { IosSelect } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
 import {
   IosCollapse,
+  IosExpandChevron,
   IosRefreshButton,
   IosTabTransition,
 } from "../ui/IosMotion";
@@ -179,9 +184,16 @@ export function DoctorPortal() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<"rx" | "patients" | "revenue">("rx");
+  const [activeTab, setActiveTab] = useState<
+    "rx" | "calendar" | "patients" | "revenue"
+  >("rx");
   const [appointments, setAppointments] = useState<StoredAppointment[]>([]);
   const [patients, setPatients] = useState<PatientRecord[]>([]);
+  const [availabilityEntries, setAvailabilityEntries] = useState<
+    DoctorAvailabilityEntry[]
+  >([]);
+  const [doctors, setDoctors] = useState<DoctorProfile[]>([]);
+  const [calendlyUrl, setCalendlyUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
@@ -206,6 +218,9 @@ export function DoctorPortal() {
     tab: DoctorRecordViewTab;
   } | null>(null);
 
+  // Expandable compact list state (show only key info in list; expand full details on click)
+  const [expandedCaseId, setExpandedCaseId] = useState<string | null>(null);
+
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -218,9 +233,10 @@ export function DoctorPortal() {
     }
     try {
       const bust = `t=${Date.now()}`;
-      const [apptRes, patRes] = await Promise.all([
+      const [apptRes, patRes, availRes] = await Promise.all([
         fetch(`/api/appointments?${bust}`, { cache: "no-store" }),
         fetch(`/api/doctor/patients?${bust}`, { cache: "no-store" }),
+        fetch(`/api/doctor/availability?${bust}`, { cache: "no-store" }),
       ]);
       if (apptRes.status === 401 || patRes.status === 401) {
         setIsDoctor(false);
@@ -235,6 +251,16 @@ export function DoctorPortal() {
       if (patRes.ok) {
         const pData = (await patRes.json()) as { patients: PatientRecord[] };
         setPatients(pData.patients ?? []);
+      }
+      if (availRes.ok) {
+        const aData = (await availRes.json()) as {
+          entries?: DoctorAvailabilityEntry[];
+          doctors?: DoctorProfile[];
+          calendlyUrl?: string;
+        };
+        setAvailabilityEntries(aData.entries ?? []);
+        setDoctors(aData.doctors ?? []);
+        setCalendlyUrl(aData.calendlyUrl ?? "");
       }
       return ok;
     } catch {
@@ -725,17 +751,17 @@ export function DoctorPortal() {
 
   return (
     <div className="min-h-screen pb-16">
-      <header className="sticky top-0 z-30 border-b border-black/[0.06] bg-white/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3.5 lg:px-6">
-          <div className="flex items-center gap-2.5">
+      <header className="sticky top-0 z-30 border-b border-black/[0.06] bg-white/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-5 lg:px-6">
+          <div className="flex min-w-0 items-center gap-2">
             <BrandLogo />
-            <span className="inline-flex items-center gap-1 rounded-full bg-purple-700 px-3 py-0.5 text-[11px] font-semibold text-white">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-purple-700 px-2.5 py-0.5 text-[11px] font-semibold text-white">
               <Stethoscope className="h-3 w-3" />
               Doctor
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <IosRefreshButton
               refreshing={refreshing}
               onRefresh={() => loadCases(true)}
@@ -743,10 +769,12 @@ export function DoctorPortal() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium text-ink-soft hover:text-ink"
+              aria-label="Sign out"
+              title="Sign out"
+              className="inline-flex h-9 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-ink-soft hover:bg-black/[0.05] hover:text-ink sm:px-3"
             >
               <LogOut className="h-3.5 w-3.5" />
-              Sign out
+              <span className="hidden sm:inline">Sign out</span>
             </button>
           </div>
         </div>
@@ -759,12 +787,17 @@ export function DoctorPortal() {
             items={[
               {
                 id: "rx",
-                label: `Cases & Prescriptions (${appointments.length})`,
+                label: `Cases & Rx (${appointments.length})`,
                 icon: <Pill className="h-3.5 w-3.5" />,
               },
               {
+                id: "calendar",
+                label: "Calendar & Schedule",
+                icon: <Calendar className="h-3.5 w-3.5" />,
+              },
+              {
                 id: "patients",
-                label: `Patients & History (${patients.length})`,
+                label: `Patients (${patients.length})`,
                 icon: <Users className="h-3.5 w-3.5" />,
               },
               {
@@ -786,6 +819,17 @@ export function DoctorPortal() {
                 setViewingRecord({ appointmentId, tab: "bill" })
               }
             />
+          ) : activeTab === "calendar" ? (
+            <DoctorCalendarPanel
+              appointments={appointments}
+              entries={availabilityEntries}
+              doctors={doctors}
+              calendlyUrl={calendlyUrl}
+              onEntriesChange={(next) => {
+                setAvailabilityEntries(next);
+                notifyClinicDataChanged("doctor");
+              }}
+            />
           ) : activeTab === "patients" ? (
             <DoctorPatientsPanel
               patients={patients}
@@ -793,6 +837,7 @@ export function DoctorPortal() {
               onPatientsChange={(next) => {
                 setPatients(next);
                 notifyClinicDataChanged("doctor");
+                void loadCases(false);
               }}
             />
           ) : (
@@ -842,24 +887,86 @@ export function DoctorPortal() {
                   visibleCases.map((appt) => {
                     const rxList = appt.prescriptions ?? [];
                     const archiveList = appt.prescriptionArchive ?? [];
+                    const isExpanded = expandedCaseId === appt.id;
                     const isAdding = addingForId === appt.id;
                     const isEditingCase = editingCaseId === appt.id && caseDraft !== null;
                     const isArchiveOpen = archiveOpenId === appt.id;
                     const isBusy = busyId === appt.id;
+                    const billTotal = calculateCaseBill(appt).grandTotal;
+                    const isPaid = appt.paymentStatus === "paid";
 
                     return (
-                      <article key={appt.id} className="liquid-glass rounded-3xl p-5 sm:p-6">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="space-y-1.5">
+                      <article
+                        key={appt.id}
+                        className={`liquid-glass rounded-3xl p-4 transition-all duration-200 sm:p-5 ${
+                          isExpanded
+                            ? "ring-2 ring-accent/30 shadow-[0_18px_42px_-16px_rgba(0,113,227,0.18)]"
+                            : "hover:shadow-[0_14px_34px_-12px_rgba(15,23,42,0.12)]"
+                        }`}
+                      >
+                        {/* Compact Patient Row (Click Anywhere on Bar OR Directly on Arrow) */}
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() =>
+                            setExpandedCaseId(isExpanded ? null : appt.id)
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              setExpandedCaseId(isExpanded ? null : appt.id);
+                            }
+                          }}
+                          aria-expanded={isExpanded}
+                          className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl text-left"
+                        >
+                          <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="rounded-full bg-ink px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white">
                                 {appt.patientId}
                               </span>
+                              <span className="text-sm font-semibold text-ink sm:text-base">
+                                {appt.fullName}
+                              </span>
+                              <span className="rounded-full bg-black/[0.06] px-2.5 py-0.5 text-[10px] font-semibold uppercase text-ink">
+                                {appt.status}
+                              </span>
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                                  isPaid
+                                    ? "bg-emerald-100/90 text-emerald-900"
+                                    : "bg-amber-100/90 text-amber-900"
+                                }`}
+                              >
+                                {isPaid
+                                  ? `Paid ₹${billTotal.toLocaleString("en-IN")}`
+                                  : `Pending ₹${billTotal.toLocaleString("en-IN")}`}
+                              </span>
+                            </div>
+                            <p className="truncate text-xs text-ink-soft">
+                              {appt.customIssue || appt.serviceTitle} ·{" "}
+                              {appt.confirmedDate || appt.preferredDate || "Date TBD"}{" "}
+                              ({appt.confirmedTime || appt.preferredTime || "Flexible"})
+                            </p>
+                          </div>
+
+                          <IosExpandChevron
+                            expanded={isExpanded}
+                            ariaLabel={`${isExpanded ? "Collapse" : "Expand"} details for ${appt.fullName}`}
+                            onClick={() =>
+                              setExpandedCaseId(isExpanded ? null : appt.id)
+                            }
+                          />
+                        </div>
+
+                        {/* Full Patient Details & Actions (Expanded on Click) */}
+                        <IosCollapse open={isExpanded}>
+                        <div className="mt-4 border-t border-black/[0.06] pt-4">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="font-mono text-xs text-ink-soft">
                                 {appt.referenceId}
-                              </span>
-                              <span className="rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[11px] font-semibold uppercase text-ink">
-                                {appt.status}
                               </span>
                               {appt.visitedAt && (
                                 <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-800">
@@ -867,10 +974,8 @@ export function DoctorPortal() {
                                 </span>
                               )}
                               {(() => {
-                                const billTotal = calculateCaseBill(appt).grandTotal;
                                 const latestPay =
                                   appt.payments?.[appt.payments.length - 1];
-                                const isPaid = appt.paymentStatus === "paid";
                                 return (
                                   <span
                                     className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -1426,6 +1531,20 @@ export function DoctorPortal() {
                             </div>
                           </IosCollapse>
                         </div>
+
+                        {/* Patient Reports & Scans (Upload, View In-Site, Download, Delete) */}
+                        <PatientReportsSection
+                          appointment={appt}
+                          canEdit
+                          onAppointmentUpdated={(updated) => {
+                            setAppointments((prev) =>
+                              prev.map((a) => (a.id === updated.id ? updated : a))
+                            );
+                            notifyClinicDataChanged("doctor");
+                          }}
+                        />
+                        </div>
+                        </IosCollapse>
                       </article>
                     );
                   })

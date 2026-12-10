@@ -26,6 +26,7 @@ import type { StoredAppointment } from "../../lib/appointmentsStore";
 import { calculateCaseBill } from "../../lib/billingSummary";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
 import { IosTabTransition } from "../ui/IosMotion";
+import { PatientReportsSection } from "./PatientReportsSection";
 
 export type DoctorRecordViewTab = "rx" | "bill";
 
@@ -341,6 +342,14 @@ export function DoctorRecordViewerModal({
                           </p>
                         )}
                       </div>
+                    )}
+
+                    {/* Attached Patient Reports & Scans (View-Only Access) */}
+                    {(appointment.reports ?? []).length > 0 && (
+                      <PatientReportsSection
+                        appointment={appointment}
+                        canEdit={false}
+                      />
                     )}
                   </div>
                 ) : (

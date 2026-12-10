@@ -20,6 +20,7 @@ export function buildWhatsAppUrl(message: string): string {
  * patient's details from the booking form. Returns null if `NEXT_PUBLIC_CALENDLY_URL` is unset.
  */
 export function buildCalendlyUrl(options?: {
+  baseUrlOverride?: string;
   fullName?: string;
   email?: string;
   phone?: string;
@@ -28,10 +29,11 @@ export function buildCalendlyUrl(options?: {
   preferredDate?: string;
   notes?: string;
 }): string | null {
-  if (!calendlyUrl) return null;
+  const effectiveBase = (options?.baseUrlOverride || calendlyUrl || "").trim();
+  if (!effectiveBase) return null;
 
   try {
-    const url = new URL(calendlyUrl);
+    const url = new URL(effectiveBase);
     if (!url.hostname.endsWith("calendly.com")) return null;
 
     url.searchParams.set("hide_gdpr_banner", "1");

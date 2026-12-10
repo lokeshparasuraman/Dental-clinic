@@ -134,6 +134,29 @@ export async function resolveOrCreatePatient(input: {
   email?: string;
 }): Promise<PatientRecord> {
   const phoneKey = normalizePhoneKey(input.phone);
+
+  // Check SQLite backend first so Patient IDs stay strictly sequential across DB & frontend
+  const cfg = getOfflinePatientsConfig();
+  if (cfg.configured) {
+    try {
+      const remotePatients = await listPatients();
+      const remoteExisting = remotePatients.find((p) => p.phoneKey === phoneKey);
+      if (remoteExisting) {
+        return remoteExisting;
+      }
+      const createdRemote = await createPatientRecord({
+        fullName: input.fullName,
+        phone: input.phone,
+        email: input.email,
+      });
+      if (createdRemote.patient) {
+        return createdRemote.patient;
+      }
+    } catch {
+      // Fall back to local JSON store if backend is unreachable
+    }
+  }
+
   const patients = await readPatients();
   const now = new Date().toISOString();
 
@@ -277,8 +300,9 @@ export async function updatePatientRecord(
   return updated;
 }
 
-/** Deletes a patient record by `patientId` (syncs to SQLite backend when running). */
+/** Deletes a patient record and cascades deletion to linked appointments (SQLite + local cache). */
 export async function deletePatientRecord(patientId: string): Promise<boolean> {
+  let deletedRemote = false;
   const cfg = getOfflinePatientsConfig();
   if (cfg.configured) {
     try {
@@ -287,15 +311,37 @@ export async function deletePatientRecord(patientId: string): Promise<boolean> {
         headers: cfg.headers,
         signal: AbortSignal.timeout(4000),
       });
-      if (res.ok) return true;
+      if (res.ok) deletedRemote = true;
     } catch {
       // Fall through to local store
     }
   }
 
+  // Always clean local JSON backups (both patients.json and appointments.json)
+  let deletedLocal = false;
   const patients = await readPatients();
-  const next = patients.filter((p) => p.patientId !== patientId);
-  if (next.length === patients.length) return false;
-  await writePatients(next);
-  return true;
+  const nextPatients = patients.filter((p) => p.patientId !== patientId);
+  if (nextPatients.length !== patients.length) {
+    await writePatients(nextPatients);
+    deletedLocal = true;
+  }
+
+  try {
+    const apptFile = path.join(DATA_DIR, "appointments.json");
+    const raw = await fs.readFile(apptFile, "utf8");
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      const filtered = parsed.filter(
+        (a: { patientId?: string }) => a?.patientId !== patientId
+      );
+      if (filtered.length !== parsed.length) {
+        await fs.writeFile(apptFile, JSON.stringify(filtered, null, 2), "utf8");
+        deletedLocal = true;
+      }
+    }
+  } catch {
+    // No local appointments cache to clean
+  }
+
+  return deletedRemote || deletedLocal;
 }

@@ -7,10 +7,22 @@
 'use client';
 
 import { FormEvent, useEffect, useState } from "react";
-import { CheckCircle2, ArrowRight, Phone, Mail, Clock, MessageCircle, Calendar } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Mail,
+  MessageCircle,
+  Phone,
+} from "lucide-react";
 import { buildCalendlyUrl, buildWhatsAppUrl, CLINIC } from "../../lib/site";
+import type { EffectiveDateAvailability } from "../../lib/availabilityUtils";
+import { notifyClinicDataChanged } from "../../lib/clinicSync";
 import { IosSelect, type IosSelectGroup } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
+import { openCalendlyPopup } from "../ui/CalendlyEmbed";
 import {
   COMMON_SYMPTOMS,
   CUSTOM_CONSULT_BASE_PRICE,
@@ -56,13 +68,14 @@ const inputClass =
   "ios-input w-full min-w-0 rounded-2xl px-4 py-3 text-sm text-ink outline-none placeholder:text-ink-soft/60";
 
 export default function Appointment() {
+  const todayDefault = new Date().toISOString().split("T")[0];
   const [form, setForm] = useState({
     fullName: "",
     phone: "",
     email: "",
     serviceId: DENTAL_SERVICES[0].id,
     customIssue: "",
-    preferredDate: "",
+    preferredDate: todayDefault,
     preferredTime: "flexible" as TimeSlot,
     patientType: "new" as PatientType,
     notes: "",
@@ -71,6 +84,36 @@ export default function Appointment() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [dateAvailability, setDateAvailability] =
+    useState<EffectiveDateAvailability | null>(null);
+  const [doctorCalendlyUrl, setDoctorCalendlyUrl] = useState("");
+  const activeCheckDate = form.preferredDate || todayDefault;
+  const checkingDate = dateAvailability !== null && dateAvailability.date !== activeCheckDate;
+
+  // Live Doctor Availability check whenever patient selects a date
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/doctor/availability?date=${encodeURIComponent(activeCheckDate)}&t=${Date.now()}`, {
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          d: {
+            dateStatus?: EffectiveDateAvailability;
+            calendlyUrl?: string;
+          } | null
+        ) => {
+          if (!active || !d) return;
+          if (d.dateStatus) setDateAvailability(d.dateStatus);
+          if (typeof d.calendlyUrl === "string") setDoctorCalendlyUrl(d.calendlyUrl);
+        }
+      )
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activeCheckDate]);
 
   useEffect(() => {
     const onSelectService = (event: Event) => {
@@ -103,6 +146,7 @@ export default function Appointment() {
     : currentService.priceCondition;
 
   const calendlyBookingUrl = buildCalendlyUrl({
+    baseUrlOverride: doctorCalendlyUrl || undefined,
     fullName: form.fullName,
     email: form.email || undefined,
     phone: form.phone,
@@ -112,8 +156,16 @@ export default function Appointment() {
     notes: form.notes || undefined,
   });
 
+  const isSelectedDateUnavailable = dateAvailability?.status === "absent";
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (isSelectedDateUnavailable) {
+      setError(
+        "Doctor is unavailable on this date. Please choose one of the recommended available dates above."
+      );
+      return;
+    }
     setSubmitting(true);
     setError(null);
 
@@ -121,7 +173,7 @@ export default function Appointment() {
       const res = await fetch("/api/appointments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, bookingSource: "online" }),
       });
       const data = await res.json();
 
@@ -136,6 +188,7 @@ export default function Appointment() {
         fullName: data.appointment.fullName,
         preferredDate: data.appointment.preferredDate,
       });
+      notifyClinicDataChanged("website");
     } catch {
       setError("Could not reach the server. Please try again or call us directly.");
     } finally {
@@ -216,15 +269,14 @@ export default function Appointment() {
 
               <div className="mt-7 flex flex-wrap justify-center gap-3">
                 {calendlyBookingUrl && (
-                  <a
-                    href={calendlyBookingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => void openCalendlyPopup(calendlyBookingUrl)}
                     className="liquid-btn inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-[13px] font-medium text-white"
                   >
                     <Calendar className="h-4 w-4" />
                     Choose exact time slot
-                  </a>
+                  </button>
                 )}
                 <a
                   href={whatsappLink}
@@ -376,6 +428,7 @@ export default function Appointment() {
                     id="booking-date"
                     name="preferredDate"
                     type="date"
+                    required
                     min={today}
                     value={form.preferredDate}
                     onChange={setField("preferredDate")}
@@ -383,6 +436,68 @@ export default function Appointment() {
                   />
                 </label>
               </div>
+
+              {/* Live Doctor Availability Indicator & Smart Alternative Date Recommender */}
+              {dateAvailability && (
+                <div
+                  className={`rounded-2xl px-4 py-3 text-xs ring-1 ${
+                    dateAvailability.status === "absent"
+                      ? "bg-red-50/90 text-red-900 ring-red-200"
+                      : dateAvailability.status === "half-day"
+                        ? "bg-amber-50/90 text-amber-950 ring-amber-200"
+                        : "bg-emerald-50/85 text-emerald-950 ring-emerald-200"
+                  }`}
+                >
+                  <div className="flex items-start gap-2">
+                    {dateAvailability.status === "absent" ? (
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                    ) : (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    )}
+                    <div className="flex-1">
+                      <p className="font-semibold">
+                        {checkingDate
+                          ? "Checking doctor availability..."
+                          : dateAvailability.status === "absent"
+                            ? `Doctor is unavailable on ${dateAvailability.date}`
+                            : dateAvailability.status === "half-day"
+                              ? `Doctor available (Half-Day: ${dateAvailability.startTime} – ${dateAvailability.endTime})`
+                              : `Doctor available on ${dateAvailability.date} (${dateAvailability.startTime} – ${dateAvailability.endTime})`}
+                      </p>
+                      {dateAvailability.alertNote && (
+                        <p className="mt-0.5 opacity-90">{dateAvailability.alertNote}</p>
+                      )}
+                      {dateAvailability.status === "absent" &&
+                        dateAvailability.recommendedDates.length > 0 && (
+                          <div className="mt-2.5">
+                            <p className="font-medium text-red-950">
+                              Recommended next available dates (tap to select):
+                            </p>
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              {dateAvailability.recommendedDates.map((rec) => (
+                                <button
+                                  key={rec.date}
+                                  type="button"
+                                  onClick={() => {
+                                    setForm((prev) => ({
+                                      ...prev,
+                                      preferredDate: rec.date,
+                                    }));
+                                    setError(null);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-ink ring-1 ring-red-200 transition hover:bg-accent hover:text-white active:scale-[0.97]"
+                                >
+                                  <Calendar className="h-3 w-3" />
+                                  {rec.label} ({rec.hours})
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <span className="mb-1.5 block text-xs font-medium text-ink-soft">
@@ -435,11 +550,17 @@ export default function Appointment() {
 
               <button
                 type="submit"
-                disabled={submitting}
-                className="liquid-btn flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-sm font-medium text-white transition active:scale-[0.99] disabled:opacity-60"
+                disabled={submitting || isSelectedDateUnavailable}
+                className="liquid-btn flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-sm font-medium text-white transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {submitting ? "Sending request..." : "Request appointment"}
-                {!submitting && <ArrowRight className="h-4 w-4" />}
+                {submitting
+                  ? "Sending request..."
+                  : isSelectedDateUnavailable
+                    ? "Doctor unavailable — pick another date"
+                    : "Request appointment"}
+                {!submitting && !isSelectedDateUnavailable && (
+                  <ArrowRight className="h-4 w-4" />
+                )}
               </button>
             </form>
           )}

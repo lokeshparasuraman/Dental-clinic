@@ -20,6 +20,13 @@ import {
 } from "@/app/lib/automation";
 import { createAppointment, listAppointments } from "@/app/lib/appointmentsStore";
 import { isClinicAuthenticated } from "@/app/lib/clinicAuth";
+import {
+  listAvailabilityEntries,
+  resolveDateAvailability,
+} from "@/app/lib/availabilityStore";
+import { readClinicSettings } from "@/app/lib/settingsStore";
+import { pushAppointmentToDoctorCalendar } from "@/app/lib/calendarPush";
+import { bookAppointmentInCalendly } from "@/app/lib/calendlyApi";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +50,8 @@ interface IncomingBody {
   preferredDate?: string;
   preferredTime?: "morning" | "afternoon" | "evening" | "flexible";
   patientType?: "new" | "returning";
+  assignedDoctor?: string;
+  bookingSource?: "online" | "walk-in";
   notes?: string;
 }
 
@@ -79,6 +88,31 @@ export async function POST(request: Request) {
       );
     }
 
+    // Server-side Doctor Availability check: only accept bookings when Doctor is available
+    const todayIso = new Date().toISOString().split("T")[0];
+    const requestedDate =
+      body.preferredDate && /^\d{4}-\d{2}-\d{2}$/.test(body.preferredDate)
+        ? body.preferredDate
+        : todayIso;
+    const [availEntries, clinicSettings] = await Promise.all([
+      listAvailabilityEntries(),
+      readClinicSettings(),
+    ]);
+    const dateAvailability = resolveDateAvailability(requestedDate, availEntries);
+    if (dateAvailability.status === "absent") {
+      return NextResponse.json(
+        {
+          error: `Doctor is unavailable on ${requestedDate}${
+            dateAvailability.alertNote ? ` (${dateAvailability.alertNote})` : ""
+          }. Please book on another available date.`,
+          unavailableDate: requestedDate,
+          alertNote: dateAvailability.alertNote,
+          recommendedDates: dateAvailability.recommendedDates,
+        },
+        { status: 409 }
+      );
+    }
+
     const matchedService =
       DENTAL_SERVICES.find((s) => s.id === body.serviceId) ?? DENTAL_SERVICES[0];
 
@@ -93,14 +127,23 @@ export async function POST(request: Request) {
       category: isCustomIssue ? "custom" : matchedService.category,
       basePrice: isCustomIssue ? CUSTOM_CONSULT_BASE_PRICE : matchedService.basePrice,
       currency: "INR",
-      preferredDate: body.preferredDate || undefined,
+      preferredDate: requestedDate,
       preferredTime: body.preferredTime || "flexible",
       patientType: body.patientType === "returning" ? "returning" : "new",
       notes,
     };
 
+    const assignedDoctor = body.assignedDoctor?.trim() || undefined;
+    const matchedDoctorProfile = assignedDoctor
+      ? clinicSettings.doctors.find(
+          (d) => d.name.toLowerCase() === assignedDoctor.toLowerCase()
+        )
+      : undefined;
+
     const automation = await dispatchAutomationEvent("appointment.requested", payload);
     const calendlyUrl = buildCalendlyUrl({
+      baseUrlOverride:
+        matchedDoctorProfile?.calendlyUrl || clinicSettings.calendlyUrl,
       fullName: payload.fullName,
       email: payload.email,
       phone: payload.phone,
@@ -110,7 +153,37 @@ export async function POST(request: Request) {
       notes: payload.notes,
     });
 
-    const saved = await createAppointment(payload, calendlyUrl);
+    const bookingSource = body.bookingSource === "walk-in" ? "walk-in" : "online";
+    const saved = await createAppointment(payload, calendlyUrl, assignedDoctor, bookingSource);
+
+    // 1. Official Calendly API v2 (`POST /invitees`): backend-only auto-sync to Doctor's calendar
+    const targetApiDoc =
+      matchedDoctorProfile?.calendlyToken && matchedDoctorProfile?.calendlyEventTypeUri
+        ? matchedDoctorProfile
+        : clinicSettings.doctors.find(
+            (d) => d.calendlyToken && d.calendlyEventTypeUri
+          );
+    const apiToken =
+      targetApiDoc?.calendlyToken || process.env.CALENDLY_API_TOKEN?.trim() || "";
+    const apiEventTypeUri =
+      targetApiDoc?.calendlyEventTypeUri ||
+      process.env.CALENDLY_EVENT_TYPE_URI?.trim() ||
+      "";
+    if (apiToken && apiEventTypeUri) {
+      await bookAppointmentInCalendly(
+        apiToken,
+        apiEventTypeUri,
+        saved.appointment
+      ).catch(() => {});
+    }
+
+    // 2. Optional Google Calendar webhook fallback
+    const clinicLocation = `${clinicSettings.clinicName}, ${clinicSettings.addressLine1}, ${clinicSettings.addressLine2}`;
+    await pushAppointmentToDoctorCalendar(
+      saved.appointment,
+      clinicLocation,
+      matchedDoctorProfile?.calendarSyncWebhookUrl
+    ).catch(() => {});
 
     return NextResponse.json(
       {

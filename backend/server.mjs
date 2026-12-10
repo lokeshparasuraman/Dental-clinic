@@ -18,12 +18,15 @@ import http from "http";
 import {
   db,
   DB_PATH,
+  deleteDoctorAvailability,
   hydratePatient,
   insertAppointment,
   listAllAppointments,
   listAllPatients,
+  listDoctorAvailability,
   normalizePhoneKey,
   patchAppointmentById,
+  upsertDoctorAvailability,
 } from "./db.mjs";
 
 const PORT = Number(process.env.PORT || 4000);
@@ -194,6 +197,13 @@ const server = http.createServer(async (req, res) => {
       const nextPhone = body.phone ? body.phone.trim() : existing.phone;
       const now = new Date().toISOString();
 
+      const nextName = body.fullName !== undefined ? body.fullName.trim() : existing.fullName;
+      const nextEmail = body.email !== undefined ? body.email || null : existing.email;
+      const nextAlerts =
+        body.medicalAlerts !== undefined
+          ? JSON.stringify(body.medicalAlerts)
+          : existing.medicalAlerts;
+
       db.prepare(
         `UPDATE patients SET
           fullName = ?, phone = ?, phoneKey = ?, email = ?, age = ?,
@@ -201,21 +211,26 @@ const server = http.createServer(async (req, res) => {
           notes = ?, updatedAt = ?
          WHERE patientId = ?`
       ).run(
-        body.fullName !== undefined ? body.fullName.trim() : existing.fullName,
+        nextName,
         nextPhone,
         normalizePhoneKey(nextPhone),
-        body.email !== undefined ? body.email || null : existing.email,
+        nextEmail,
         body.age !== undefined ? body.age : existing.age,
         body.gender !== undefined ? body.gender || null : existing.gender,
         body.bloodGroup !== undefined ? body.bloodGroup || null : existing.bloodGroup,
         body.address !== undefined ? body.address || null : existing.address,
-        body.medicalAlerts !== undefined
-          ? JSON.stringify(body.medicalAlerts)
-          : existing.medicalAlerts,
+        nextAlerts,
         body.notes !== undefined ? body.notes || null : existing.notes,
         now,
         patientId
       );
+
+      // Propagate patient profile changes to linked appointments across Reception, Doctor & Pharmacy
+      db.prepare(
+        `UPDATE appointments SET
+          fullName = ?, phone = ?, email = ?, medicalAlerts = ?, updatedAt = ?
+         WHERE patientId = ?`
+      ).run(nextName, nextPhone, nextEmail, nextAlerts, now, patientId);
 
       const updated = hydratePatient(
         db.prepare("SELECT * FROM patients WHERE patientId = ?").get(patientId)
@@ -223,16 +238,57 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, patient: updated });
     }
 
-    // DELETE /api/patients/:patientId
+    // DELETE /api/patients/:patientId (cascades to all linked appointments)
     if (req.method === "DELETE" && pathname.startsWith("/api/patients/")) {
       const patientId = decodeURIComponent(pathname.slice("/api/patients/".length));
       const info = db
         .prepare("DELETE FROM patients WHERE patientId = ?")
         .run(patientId);
-      if (info.changes === 0) {
+      const apptInfo = db
+        .prepare("DELETE FROM appointments WHERE patientId = ?")
+        .run(patientId);
+      if (info.changes === 0 && apptInfo.changes === 0) {
         return sendJson(res, 404, { error: "Patient not found." });
       }
-      return sendJson(res, 200, { ok: true, deletedId: patientId });
+      return sendJson(res, 200, {
+        ok: true,
+        deletedId: patientId,
+        deletedAppointments: apptInfo.changes,
+      });
+    }
+
+    // GET /api/availability
+    if (req.method === "GET" && pathname === "/api/availability") {
+      return sendJson(res, 200, { entries: listDoctorAvailability() });
+    }
+
+    // PUT /api/availability/:date
+    if (
+      (req.method === "PUT" || req.method === "POST") &&
+      pathname.startsWith("/api/availability/")
+    ) {
+      const date = decodeURIComponent(pathname.slice("/api/availability/".length));
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return sendJson(res, 400, { error: "Date must be YYYY-MM-DD." });
+      }
+      const body = await readJsonBody(req);
+      const saved = upsertDoctorAvailability({
+        date,
+        doctorName: body.doctorName,
+        status: body.status,
+        startTime: body.startTime,
+        endTime: body.endTime,
+        alertNote: body.alertNote,
+        calendlyEventUrl: body.calendlyEventUrl,
+      });
+      return sendJson(res, 200, { ok: true, entry: saved });
+    }
+
+    // DELETE /api/availability/:date
+    if (req.method === "DELETE" && pathname.startsWith("/api/availability/")) {
+      const date = decodeURIComponent(pathname.slice("/api/availability/".length));
+      deleteDoctorAvailability(date);
+      return sendJson(res, 200, { ok: true, deletedDate: date });
     }
 
     return sendJson(res, 404, { error: "Route not found." });

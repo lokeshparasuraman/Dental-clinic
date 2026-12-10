@@ -89,16 +89,40 @@ export interface ArchivedPrescriptionEntry {
   previousItem: PrescriptionItem;
 }
 
+export type ReportCategory =
+  | "X-Ray / OPG"
+  | "Lab Report"
+  | "CT / CBCT Scan"
+  | "Dental Photo"
+  | "Prescription / Referral"
+  | "Other";
+
+export interface PatientReportAttachment {
+  id: string;
+  title: string;
+  category: ReportCategory;
+  fileName: string;
+  storedName: string;
+  mimeType: string;
+  sizeBytes: number;
+  notes?: string;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+
 export interface CaseHistoryEntry {
   timestamp: string;
   status: AppointmentStatus;
   summary: string;
 }
 
+export type BookingSource = "online" | "walk-in";
+
 export interface StoredAppointment extends AppointmentPayload {
   id: string;
   patientId: string;
   status: AppointmentStatus;
+  bookingSource?: BookingSource;
   confirmedDate?: string;
   confirmedTime?: string;
   visitedAt?: string;
@@ -121,6 +145,7 @@ export interface StoredAppointment extends AppointmentPayload {
   paymentMethod?: PaymentMethod;
   payments?: PaymentTransaction[];
   pharmacySales?: PharmacySaleItem[];
+  reports?: PatientReportAttachment[];
   medicalAlerts?: string[];
   dentalChart?: Record<string, ToothCondition>;
   caseHistory?: CaseHistoryEntry[];
@@ -155,6 +180,7 @@ export interface AppointmentPatch {
   paymentMethod?: PaymentMethod;
   payments?: PaymentTransaction[];
   pharmacySales?: PharmacySaleItem[];
+  reports?: PatientReportAttachment[];
   medicalAlerts?: string[];
   dentalChart?: Record<string, ToothCondition>;
   historySummary?: string;
@@ -320,7 +346,9 @@ export async function listAppointments(): Promise<{
 /** Saves a newly submitted patient appointment to the offline server and/or local store. */
 export async function createAppointment(
   payload: AppointmentPayload,
-  calendlyUrl?: string | null
+  calendlyUrl?: string | null,
+  assignedDoctor?: string,
+  bookingSource: BookingSource = "online"
 ): Promise<{ appointment: StoredAppointment; syncedToOfflineServer: boolean }> {
   const now = new Date().toISOString();
   const patient = await resolveOrCreatePatient({
@@ -334,6 +362,8 @@ export async function createAppointment(
     id: payload.referenceId,
     patientId: patient.patientId,
     status: "pending",
+    bookingSource,
+    assignedDoctor: assignedDoctor?.trim() || undefined,
     paymentStatus: "unpaid",
     payments: [],
     pharmacySales: [],
@@ -343,7 +373,12 @@ export async function createAppointment(
       {
         timestamp: now,
         status: "pending",
-        summary: `Appointment requested (${patient.patientId})`,
+        summary:
+          bookingSource === "online"
+            ? `Online booking requested from website (${patient.patientId})`
+            : assignedDoctor?.trim()
+              ? `Walk-in case registered (${patient.patientId}) · Assigned to ${assignedDoctor.trim()}`
+              : `Walk-in case registered (${patient.patientId})`,
       },
     ],
     calendlyUrl: calendlyUrl ?? null,
@@ -353,6 +388,7 @@ export async function createAppointment(
 
   const cfg = getOfflineConfig();
   let synced = false;
+  let savedRecord: StoredAppointment = record;
 
   if (cfg.configured) {
     try {
@@ -363,6 +399,12 @@ export async function createAppointment(
         signal: AbortSignal.timeout(4000),
       });
       if (res.ok) {
+        const json = (await res.json().catch(() => null)) as
+          | { appointment?: StoredAppointment }
+          | null;
+        if (json?.appointment) {
+          savedRecord = json.appointment;
+        }
         synced = true;
       }
     } catch {
@@ -372,10 +414,10 @@ export async function createAppointment(
 
   // Always keep local copy updated as cache / offline resilience
   const existing = await readLocalAppointments();
-  const next = [record, ...existing.filter((item) => item.id !== record.id)];
+  const next = [savedRecord, ...existing.filter((item) => item.id !== savedRecord.id)];
   await writeLocalAppointments(next);
 
-  return { appointment: record, syncedToOfflineServer: synced };
+  return { appointment: savedRecord, syncedToOfflineServer: synced };
 }
 
 /** Updates an appointment's status, confirmed slot, or clinic notes. */

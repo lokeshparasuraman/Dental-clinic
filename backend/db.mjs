@@ -74,6 +74,17 @@ db.exec(`
     createdAt TEXT NOT NULL,
     updatedAt TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS doctor_availability (
+    date TEXT PRIMARY KEY,
+    doctorName TEXT NOT NULL DEFAULT 'All Doctors',
+    status TEXT NOT NULL DEFAULT 'present',
+    startTime TEXT,
+    endTime TEXT,
+    alertNote TEXT,
+    calendlyEventUrl TEXT,
+    updatedAt TEXT NOT NULL
+  );
 `);
 
 // Safely add newer columns to existing SQLite tables if migrating
@@ -85,6 +96,8 @@ for (const colSql of [
   "ALTER TABLE appointments ADD COLUMN billSentStatus TEXT",
   "ALTER TABLE appointments ADD COLUMN billSentAt TEXT",
   "ALTER TABLE appointments ADD COLUMN billSentTo TEXT",
+  "ALTER TABLE appointments ADD COLUMN reports TEXT DEFAULT '[]'",
+  "ALTER TABLE appointments ADD COLUMN bookingSource TEXT DEFAULT 'walk-in'",
 ]) {
   try {
     db.exec(colSql);
@@ -146,10 +159,12 @@ export function hydrateAppointment(row) {
     amountPaid: row.amountPaid ?? undefined,
     paymentMethod: row.paymentMethod || undefined,
     calendlyUrl: row.calendlyUrl || null,
+    bookingSource: row.bookingSource === "online" ? "online" : "walk-in",
     prescriptions: safeJsonParse(row.prescriptions, []),
     prescriptionArchive: safeJsonParse(row.prescriptionArchive, []),
     payments: safeJsonParse(row.payments, []),
     pharmacySales: safeJsonParse(row.pharmacySales, []),
+    reports: safeJsonParse(row.reports, []),
     medicalAlerts: safeJsonParse(row.medicalAlerts, []),
     dentalChart: safeJsonParse(row.dentalChart, {}),
     caseHistory: safeJsonParse(row.caseHistory, []),
@@ -193,7 +208,10 @@ export function upsertPatientByPhone({ fullName, phone, email, patientId }) {
     );
   }
 
-  const assignedId = patientId || getNextPatientId();
+  const idInUse = patientId
+    ? db.prepare("SELECT patientId FROM patients WHERE patientId = ?").get(patientId)
+    : null;
+  const assignedId = patientId && !idInUse ? patientId : getNextPatientId();
   db.prepare(
     `INSERT INTO patients (patientId, phoneKey, fullName, phone, email, medicalAlerts, createdAt, updatedAt)
      VALUES (?, ?, ?, ?, ?, '[]', ?, ?)`
@@ -232,8 +250,8 @@ export function insertAppointment(record) {
       billSentStatus, billSentAt, billSentTo, clinicNotes,
       assignedDoctor, assignedChair, diagnosis, medications, prescriptions, prescriptionArchive,
       revisitDate, revisitReason, treatmentFee, amountPaid,
-      paymentStatus, paymentMethod, payments, pharmacySales, medicalAlerts, dentalChart,
-      caseHistory, calendlyUrl, createdAt, updatedAt
+      paymentStatus, paymentMethod, payments, pharmacySales, reports, medicalAlerts, dentalChart,
+      caseHistory, calendlyUrl, bookingSource, createdAt, updatedAt
     ) VALUES (
       ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?,
@@ -241,8 +259,8 @@ export function insertAppointment(record) {
       ?, ?, ?, ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?,
-      ?, ?, ?, ?, ?, ?,
-      ?, ?, ?, ?
+      ?, ?, ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?
     )`
   ).run(
     id,
@@ -284,10 +302,12 @@ export function insertAppointment(record) {
     record.paymentMethod || null,
     JSON.stringify(record.payments ?? []),
     JSON.stringify(record.pharmacySales ?? []),
+    JSON.stringify(record.reports ?? []),
     JSON.stringify(record.medicalAlerts ?? []),
     JSON.stringify(record.dentalChart ?? {}),
     JSON.stringify(record.caseHistory ?? []),
     record.calendlyUrl || null,
+    record.bookingSource === "online" ? "online" : "walk-in",
     record.createdAt || now,
     record.updatedAt || now
   );
@@ -318,4 +338,67 @@ export function listAllPatients() {
     .all()
     .map(hydratePatient)
     .sort((a, b) => parsePatientIdNum(a.patientId) - parsePatientIdNum(b.patientId));
+}
+
+export function listDoctorAvailability() {
+  return db
+    .prepare("SELECT * FROM doctor_availability ORDER BY date ASC")
+    .all()
+    .map((r) => ({
+      date: r.date,
+      doctorName: r.doctorName || "All Doctors",
+      status: r.status || "present",
+      startTime: r.startTime || undefined,
+      endTime: r.endTime || undefined,
+      alertNote: r.alertNote || undefined,
+      calendlyEventUrl: r.calendlyEventUrl || undefined,
+      updatedAt: r.updatedAt,
+    }));
+}
+
+export function upsertDoctorAvailability(entry) {
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO doctor_availability (
+      date, doctorName, status, startTime, endTime, alertNote, calendlyEventUrl, updatedAt
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(date) DO UPDATE SET
+      doctorName = excluded.doctorName,
+      status = excluded.status,
+      startTime = excluded.startTime,
+      endTime = excluded.endTime,
+      alertNote = excluded.alertNote,
+      calendlyEventUrl = excluded.calendlyEventUrl,
+      updatedAt = excluded.updatedAt`
+  ).run(
+    entry.date,
+    entry.doctorName || "All Doctors",
+    entry.status || "present",
+    entry.startTime || null,
+    entry.endTime || null,
+    entry.alertNote || null,
+    entry.calendlyEventUrl || null,
+    now
+  );
+
+  const r = db
+    .prepare("SELECT * FROM doctor_availability WHERE date = ?")
+    .get(entry.date);
+  return {
+    date: r.date,
+    doctorName: r.doctorName || "All Doctors",
+    status: r.status || "present",
+    startTime: r.startTime || undefined,
+    endTime: r.endTime || undefined,
+    alertNote: r.alertNote || undefined,
+    calendlyEventUrl: r.calendlyEventUrl || undefined,
+    updatedAt: r.updatedAt,
+  };
+}
+
+export function deleteDoctorAvailability(date) {
+  const info = db
+    .prepare("DELETE FROM doctor_availability WHERE date = ?")
+    .run(date);
+  return info.changes > 0;
 }

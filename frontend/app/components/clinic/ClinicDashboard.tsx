@@ -23,6 +23,7 @@ import {
   ClipboardEdit,
   Clock,
   Eye,
+  Globe,
   History,
   Lock,
   LogOut,
@@ -51,6 +52,10 @@ import type {
 } from "../../lib/appointmentsStore";
 import type { ClinicSettings } from "../../lib/settingsStore";
 import type { PatientRecord } from "../../lib/patientsStore";
+import {
+  resolveDateAvailability,
+  type DoctorAvailabilityEntry,
+} from "../../lib/availabilityUtils";
 import { notifyClinicDataChanged, useClinicLiveSync } from "../../lib/clinicSync";
 import { DentalChart } from "./DentalChart";
 import { PatientsDirectory } from "./PatientsDirectory";
@@ -61,17 +66,19 @@ import {
   type DoctorRecordViewTab,
 } from "./DoctorRecordViewerModal";
 import { sortCases, type CaseSortOrder } from "../../lib/sortCases";
+import { buildCalendlyUrl } from "../../lib/site";
 import { IosSelect, type IosSelectGroup } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
 import {
   IosCollapse,
+  IosExpandChevron,
   IosFilterPills,
   IosRefreshButton,
   IosTabTransition,
 } from "../ui/IosMotion";
 
 type FilterStatus = "all" | AppointmentStatus;
-type PortalTab = "cases" | "revisits" | "schedule" | "patients" | "settings";
+type PortalTab = "cases" | "online" | "revisits" | "schedule" | "patients" | "settings";
 
 const MEDICAL_ALERT_OPTIONS = [
   "Diabetes",
@@ -191,6 +198,9 @@ export function ClinicDashboard() {
   const [activeTab, setActiveTab] = useState<PortalTab>("cases");
   const [appointments, setAppointments] = useState<StoredAppointment[]>([]);
   const [registeredPatients, setRegisteredPatients] = useState<PatientRecord[]>([]);
+  const [availabilityEntries, setAvailabilityEntries] = useState<
+    DoctorAvailabilityEntry[]
+  >([]);
   const [settings, setSettings] = useState<ClinicSettings | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -215,14 +225,31 @@ export function ClinicDashboard() {
     text: string;
     fallbackUrl?: string;
   } | null>(null);
+  const todayIsoDate = new Date().toISOString().split("T")[0];
   const [walkIn, setWalkIn] = useState({
     fullName: "",
     phone: "",
     serviceId: DENTAL_SERVICES[0].id,
     customIssue: "",
+    assignedDoctor: "",
+    preferredDate: todayIsoDate,
     patientType: "new" as "new" | "returning",
     notes: "",
   });
+
+  const todayAvailability = useMemo(
+    () => resolveDateAvailability(todayIsoDate, availabilityEntries),
+    [todayIsoDate, availabilityEntries]
+  );
+
+  const walkInDateAvailability = useMemo(
+    () =>
+      resolveDateAvailability(
+        walkIn.preferredDate || todayIsoDate,
+        availabilityEntries
+      ),
+    [walkIn.preferredDate, todayIsoDate, availabilityEntries]
+  );
 
   async function checkWalkInWhatsApp(phoneVal: string) {
     if (phoneVal.replace(/\D/g, "").length < 6) {
@@ -285,6 +312,9 @@ export function ClinicDashboard() {
     }
   }
 
+  // Compact list expand/collapse state (show only important summary until clicked)
+  const [expandedCaseId, setExpandedCaseId] = useState<string | null>(null);
+
   // Case editor state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<CaseEditorDraft | null>(null);
@@ -305,10 +335,11 @@ export function ClinicDashboard() {
 
     try {
       const bust = `t=${Date.now()}`;
-      const [apptRes, settingsRes, patRes] = await Promise.all([
+      const [apptRes, settingsRes, patRes, availRes] = await Promise.all([
         fetch(`/api/appointments?${bust}`, { cache: "no-store" }),
         fetch(`/api/clinic/settings?${bust}`, { cache: "no-store" }),
         fetch(`/api/doctor/patients?${bust}`, { cache: "no-store" }),
+        fetch(`/api/doctor/availability?${bust}`, { cache: "no-store" }),
       ]);
 
       if (apptRes.status === 401) {
@@ -333,6 +364,13 @@ export function ClinicDashboard() {
       if (patRes.ok) {
         const pData = (await patRes.json()) as { patients: PatientRecord[] };
         setRegisteredPatients(pData.patients ?? []);
+      }
+
+      if (availRes.ok) {
+        const aData = (await availRes.json()) as {
+          entries?: DoctorAvailabilityEntry[];
+        };
+        setAvailabilityEntries(aData.entries ?? []);
       }
       return ok;
     } catch {
@@ -417,10 +455,17 @@ export function ClinicDashboard() {
 
   async function handleCreateWalkIn(e: FormEvent) {
     e.preventDefault();
+    if (walkInDateAvailability.status === "absent") {
+      setWalkInError(
+        `Doctor is absent on ${walkIn.preferredDate || todayIsoDate}. Please choose an available date below.`
+      );
+      return;
+    }
+
     setWalkInSaving(true);
     setWalkInError(null);
     try {
-      const today = new Date().toISOString().split("T")[0];
+      const targetDate = walkIn.preferredDate || todayIsoDate;
       const waTag = waCheckResult
         ? waCheckResult.hasWhatsApp
           ? "[WhatsApp: Yes]"
@@ -438,9 +483,11 @@ export function ClinicDashboard() {
           phone: walkIn.phone,
           serviceId: walkIn.serviceId,
           customIssue: walkIn.serviceId === CUSTOM_SERVICE_ID ? walkIn.customIssue : undefined,
-          preferredDate: today,
+          assignedDoctor: walkIn.assignedDoctor || undefined,
+          preferredDate: targetDate,
           preferredTime: "flexible",
           patientType: walkIn.patientType,
+          bookingSource: "walk-in",
           notes: combinedNotes,
         }),
       });
@@ -454,6 +501,8 @@ export function ClinicDashboard() {
         phone: "",
         serviceId: DENTAL_SERVICES[0].id,
         customIssue: "",
+        assignedDoctor: "",
+        preferredDate: todayIsoDate,
         patientType: "new",
         notes: "",
       });
@@ -485,6 +534,7 @@ export function ClinicDashboard() {
       setAppointments((prev) =>
         prev.map((item) => (item.id === id ? data.appointment : item))
       );
+      notifyClinicDataChanged("reception");
       if (closeEditor && editingId === id) {
         setEditingId(null);
         setDraft(null);
@@ -512,9 +562,27 @@ export function ClinicDashboard() {
     });
   }
 
+  const onlineAppointments = useMemo(
+    () => appointments.filter((a) => a.bookingSource === "online"),
+    [appointments]
+  );
+
+  const clinicCaseAppointments = useMemo(
+    () => appointments.filter((a) => a.bookingSource !== "online"),
+    [appointments]
+  );
+
+  const activeListSource =
+    activeTab === "online" ? onlineAppointments : clinicCaseAppointments;
+
+  const totalRevisits = useMemo(
+    () => appointments.filter((a) => a.status === "revisit").length,
+    [appointments]
+  );
+
   const counts = useMemo(() => {
     const map: Record<FilterStatus, number> = {
-      all: appointments.length,
+      all: activeListSource.length,
       pending: 0,
       confirmed: 0,
       visited: 0,
@@ -524,15 +592,15 @@ export function ClinicDashboard() {
       completed: 0,
       cancelled: 0,
     };
-    for (const a of appointments) {
+    for (const a of activeListSource) {
       map[a.status] = (map[a.status] || 0) + 1;
     }
     return map;
-  }, [appointments]);
+  }, [activeListSource]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = appointments.filter((a) => {
+    const list = activeListSource.filter((a) => {
       if (filter !== "all" && a.status !== filter) return false;
       if (!q) return true;
       return (
@@ -549,7 +617,7 @@ export function ClinicDashboard() {
       );
     });
     return sortCases(list, sortOrder);
-  }, [appointments, filter, query, sortOrder]);
+  }, [activeListSource, filter, query, sortOrder]);
 
   if (!authChecked) {
     return (
@@ -615,8 +683,9 @@ export function ClinicDashboard() {
   }
 
   const navTabs: { id: PortalTab; label: string; icon: typeof ClipboardEdit }[] = [
-    { id: "cases", label: `Cases (${appointments.length})`, icon: ClipboardEdit },
-    { id: "revisits", label: `Re-visits (${counts.revisit})`, icon: CalendarClock },
+    { id: "cases", label: `Cases (${clinicCaseAppointments.length})`, icon: ClipboardEdit },
+    { id: "online", label: `Online Bookings (${onlineAppointments.length})`, icon: Globe },
+    { id: "revisits", label: `Re-visits (${totalRevisits})`, icon: CalendarClock },
     { id: "schedule", label: "Doctor Schedule", icon: Calendar },
     { id: "patients", label: "Patients", icon: Users },
     { id: "settings", label: "Settings", icon: Settings },
@@ -626,13 +695,13 @@ export function ClinicDashboard() {
 
   return (
     <div className="min-h-screen pb-16">
-      <header className="sticky top-0 z-30 border-b border-black/[0.06] bg-white/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3.5 lg:px-6">
-          <div className="flex items-center gap-2.5">
+      <header className="sticky top-0 z-30 border-b border-black/[0.06] bg-white/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-5 lg:px-6">
+          <div className="flex min-w-0 items-center gap-2">
             <BrandLogo />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               aria-pressed={showWalkIn}
@@ -640,14 +709,14 @@ export function ClinicDashboard() {
                 setActiveTab("cases");
                 setShowWalkIn((v) => !v);
               }}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white transition active:scale-[0.97] ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-white transition sm:px-3.5 ${
                 showWalkIn
                   ? "bg-ink shadow-md ring-2 ring-ink/20"
                   : "liquid-btn"
               }`}
             >
               {showWalkIn ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-              {showWalkIn ? "Close" : "Walk-in Case"}
+              <span>{showWalkIn ? "Close" : "Walk-in"}</span>
             </button>
 
             <IosRefreshButton
@@ -658,10 +727,12 @@ export function ClinicDashboard() {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-ink-soft hover:text-ink"
+              aria-label="Sign out"
+              title="Sign out"
+              className="inline-flex h-9 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-ink-soft hover:bg-black/[0.05] hover:text-ink sm:px-3"
             >
               <LogOut className="h-3.5 w-3.5" />
-              Sign out
+              <span className="hidden sm:inline">Sign out</span>
             </button>
           </div>
         </div>
@@ -681,7 +752,68 @@ export function ClinicDashboard() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-5 pt-7 lg:px-6">
+      <main className="mx-auto max-w-6xl px-5 pt-6 lg:px-6">
+        {/* Live Doctor Present / Absent Alert Banner for Reception Desk */}
+        <div
+          className={`mb-5 flex flex-col gap-2 rounded-2xl px-4 py-3 text-xs ring-1 sm:flex-row sm:items-center sm:justify-between ${
+            todayAvailability.status === "absent"
+              ? "bg-red-50 text-red-900 ring-red-200"
+              : todayAvailability.status === "half-day"
+                ? "bg-amber-50 text-amber-950 ring-amber-200"
+                : "bg-emerald-50/90 text-emerald-950 ring-emerald-200"
+          }`}
+        >
+          <div className="flex items-start gap-2">
+            {todayAvailability.status === "absent" ? (
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+            ) : todayAvailability.status === "half-day" ? (
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            ) : (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            )}
+            <div>
+              <p className="font-semibold">
+                {todayAvailability.status === "absent"
+                  ? "Doctor Absent Today — Do Not Book Today's Walk-ins"
+                  : todayAvailability.status === "half-day"
+                    ? `Doctor Half-Day Today (${todayAvailability.startTime} – ${todayAvailability.endTime})`
+                    : `Doctor Present Today (${todayAvailability.startTime} – ${todayAvailability.endTime})`}
+              </p>
+              {todayAvailability.alertNote && (
+                <p className="mt-0.5 opacity-90">
+                  Doctor&apos;s Alert: {todayAvailability.alertNote}
+                </p>
+              )}
+              {todayAvailability.status === "absent" &&
+                todayAvailability.recommendedDates.length > 0 && (
+                  <p className="mt-1 font-medium">
+                    Next available dates:{" "}
+                    {todayAvailability.recommendedDates
+                      .slice(0, 3)
+                      .map((r) => r.label)
+                      .join(" · ")}
+                  </p>
+                )}
+            </div>
+          </div>
+
+          <span
+            className={`inline-flex shrink-0 self-start rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider sm:self-center ${
+              todayAvailability.status === "absent"
+                ? "bg-red-600 text-white"
+                : todayAvailability.status === "half-day"
+                  ? "bg-amber-500 text-white"
+                  : "bg-emerald-600 text-white"
+            }`}
+          >
+            {todayAvailability.status === "absent"
+              ? "Doctor Absent"
+              : todayAvailability.status === "half-day"
+                ? "Half-Day"
+                : "Doctor Present"}
+          </span>
+        </div>
+
         <IosTabTransition tabKey={activeTab}>
         {activeTab === "patients" && (
           <PatientsDirectory
@@ -713,9 +845,10 @@ export function ClinicDashboard() {
           <ClinicSettingsPanel settings={settings} onSaved={setSettings} />
         )}
 
-        {activeTab === "cases" && (
+        {(activeTab === "cases" || activeTab === "online") && (
           <>
             {/* Walk-in / Phone Desk Quick Registration */}
+            {activeTab === "cases" && (
             <IosCollapse open={showWalkIn}>
               <form
                 onSubmit={handleCreateWalkIn}
@@ -829,6 +962,42 @@ export function ClinicDashboard() {
                     </label>
                   )}
 
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-medium text-ink-soft">
+                      Appointment Date *
+                    </span>
+                    <input
+                      type="date"
+                      required
+                      min={todayIsoDate}
+                      value={walkIn.preferredDate}
+                      onChange={(e) =>
+                        setWalkIn((p) => ({ ...p, preferredDate: e.target.value }))
+                      }
+                      className={fieldInputClass}
+                    />
+                  </label>
+
+                  <div className="block">
+                    <span className="mb-1 block text-[11px] font-medium text-ink-soft">
+                      Assign Doctor for Problem
+                    </span>
+                    <IosSelect
+                      value={walkIn.assignedDoctor}
+                      onChange={(v) =>
+                        setWalkIn((p) => ({ ...p, assignedDoctor: v }))
+                      }
+                      options={[
+                        { value: "", label: "Select Doctor..." },
+                        ...(settings?.doctors ?? []).map((doc) => ({
+                          value: doc.name,
+                          label: doc.name,
+                          sublabel: doc.specialty,
+                        })),
+                      ]}
+                    />
+                  </div>
+
                   <label className="block sm:col-span-2">
                     <span className="mb-1 block text-[11px] font-medium text-ink-soft">
                       Initial Notes
@@ -842,6 +1011,46 @@ export function ClinicDashboard() {
                   </label>
                 </div>
 
+                {/* Live Doctor Availability Check for Chosen Walk-in Date */}
+                {walkInDateAvailability.status === "absent" ? (
+                  <div className="mt-3 rounded-2xl bg-red-50 p-3.5 text-xs text-red-900 ring-1 ring-red-200">
+                    <p className="font-semibold">
+                      Doctor is Absent on {walkIn.preferredDate || todayIsoDate}
+                      {walkInDateAvailability.alertNote
+                        ? ` — ${walkInDateAvailability.alertNote}`
+                        : ""}
+                    </p>
+                    {walkInDateAvailability.recommendedDates.length > 0 && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-medium">
+                          Pick an available date:
+                        </span>
+                        {walkInDateAvailability.recommendedDates.map((rec) => (
+                          <button
+                            key={rec.date}
+                            type="button"
+                            onClick={() =>
+                              setWalkIn((p) => ({ ...p, preferredDate: rec.date }))
+                            }
+                            className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-ink ring-1 ring-red-200 transition hover:bg-accent hover:text-white"
+                          >
+                            {rec.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="mt-3 text-[11px] font-medium text-emerald-800">
+                    ✓ Doctor {walkInDateAvailability.status === "half-day" ? "Half-Day" : "Present"} on{" "}
+                    {walkIn.preferredDate || todayIsoDate} ({walkInDateAvailability.startTime} –{" "}
+                    {walkInDateAvailability.endTime})
+                    {walkInDateAvailability.alertNote
+                      ? ` · Note: ${walkInDateAvailability.alertNote}`
+                      : ""}
+                  </p>
+                )}
+
                 {walkInError && (
                   <p className="mt-3 text-xs font-medium text-red-700">{walkInError}</p>
                 )}
@@ -849,7 +1058,7 @@ export function ClinicDashboard() {
                 <div className="mt-4">
                   <button
                     type="submit"
-                    disabled={walkInSaving}
+                    disabled={walkInSaving || walkInDateAvailability.status === "absent"}
                     className="liquid-btn rounded-full px-5 py-2 text-xs font-medium text-white transition active:scale-[0.97] disabled:opacity-50"
                   >
                     {walkInSaving ? "Saving..." : "Create Case"}
@@ -857,6 +1066,7 @@ export function ClinicDashboard() {
                 </div>
               </form>
             </IosCollapse>
+            )}
 
             {/* Summary Stats */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -934,40 +1144,106 @@ export function ClinicDashboard() {
                 </div>
               ) : filtered.length === 0 ? (
                 <div className="liquid-glass rounded-3xl p-10 text-center">
-                  <p className="text-base font-semibold text-ink">No cases found</p>
+                  <p className="text-base font-semibold text-ink">
+                    {activeTab === "online" ? "No online bookings found" : "No cases found"}
+                  </p>
                   <p className="mt-1 text-sm text-ink-soft">
-                    {appointments.length === 0
-                      ? "New bookings from the patient website or walk-in registrations will appear here."
-                      : "Try clearing your search or choosing another status tab."}
+                    {activeTab === "online"
+                      ? onlineAppointments.length === 0
+                        ? "Appointments booked by patients from the main website will appear here automatically."
+                        : "Try clearing your search or choosing another status filter."
+                      : clinicCaseAppointments.length === 0
+                        ? "Walk-in registrations created at the reception desk will appear here."
+                        : "Try clearing your search or choosing another status filter."}
                   </p>
                 </div>
               ) : (
                 filtered.map((appt) => {
                   const badge = STATUS_MAP[appt.status] ?? STATUS_MAP.pending;
                   const isBusy = busyId === appt.id;
+                  const isExpanded = expandedCaseId === appt.id;
                   const isEditing = editingId === appt.id && draft !== null;
                   const affectedTeeth = Object.entries(appt.dentalChart ?? {}).filter(
                     ([, c]) => c && c !== "healthy"
                   );
 
                   return (
-                    <article key={appt.id} className="liquid-glass rounded-3xl p-5 sm:p-6">
-                      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                        {/* Case Overview */}
-                        <div className="min-w-0 flex-1 space-y-2">
+                    <article
+                      key={appt.id}
+                      className={`liquid-glass rounded-3xl p-4 transition-all duration-200 sm:p-5 ${
+                        isExpanded
+                          ? "ring-2 ring-accent/30 shadow-[0_18px_42px_-16px_rgba(0,113,227,0.18)]"
+                          : "hover:shadow-[0_14px_34px_-12px_rgba(15,23,42,0.12)]"
+                      }`}
+                    >
+                      {/* Compact Patient Row (Click Anywhere on Bar OR Directly on Arrow) */}
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() =>
+                          setExpandedCaseId(isExpanded ? null : appt.id)
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setExpandedCaseId(isExpanded ? null : appt.id);
+                          }
+                        }}
+                        aria-expanded={isExpanded}
+                        className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl text-left"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             {appt.patientId && (
                               <span className="rounded-full bg-ink px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white">
                                 {appt.patientId}
                               </span>
                             )}
-                            <span className="font-mono text-xs font-semibold text-ink-soft">
-                              {appt.referenceId}
+                            <span className="text-sm font-semibold text-ink sm:text-base">
+                              {appt.fullName}
                             </span>
                             <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${badge.badgeClass}`}
+                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold ring-1 ${badge.badgeClass}`}
                             >
                               {badge.label}
+                            </span>
+                            {appt.bookingSource === "online" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-semibold text-sky-800 ring-1 ring-sky-200/80">
+                                <Globe className="h-2.5 w-2.5" />
+                                Online Booking
+                              </span>
+                            )}
+                            {appt.assignedDoctor && (
+                              <span className="rounded-full bg-purple-50 px-2.5 py-0.5 text-[10px] font-semibold text-purple-900">
+                                {appt.assignedDoctor}
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate text-xs text-ink-soft">
+                            {appt.customIssue || appt.serviceTitle} ·{" "}
+                            {appt.confirmedDate || appt.preferredDate || "Date TBD"}{" "}
+                            ({appt.confirmedTime || appt.preferredTime || "Flexible"})
+                          </p>
+                        </div>
+
+                        <IosExpandChevron
+                          expanded={isExpanded}
+                          ariaLabel={`${isExpanded ? "Collapse" : "Expand"} details for ${appt.fullName}`}
+                          onClick={() =>
+                            setExpandedCaseId(isExpanded ? null : appt.id)
+                          }
+                        />
+                      </div>
+
+                      {/* Full Patient Details & Actions (Expanded on Click) */}
+                      <IosCollapse open={isExpanded}>
+                      <div className="mt-4 border-t border-black/[0.06] pt-4">
+                      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                        {/* Case Overview */}
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-semibold text-ink-soft">
+                              {appt.referenceId}
                             </span>
                             <span className="rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[11px] font-medium text-ink-soft">
                               {appt.patientType === "returning" ? "Returning" : "New patient"}
@@ -1141,6 +1417,38 @@ export function ClinicDashboard() {
                             </button>
                           </div>
 
+                          {/* Quick Doctor Assignment for This Patient's Problem */}
+                          {settings && settings.doctors.length > 0 && (
+                            <div className="w-full">
+                              <IosSelect
+                                variant="pill"
+                                align="right"
+                                prefix="Doctor:"
+                                ariaLabel={`Assign doctor for ${appt.fullName}`}
+                                disabled={isBusy}
+                                value={appt.assignedDoctor || ""}
+                                onChange={async (nextDoc) => {
+                                  await patchAppointment(appt.id, {
+                                    assignedDoctor: nextDoc || undefined,
+                                    historySummary: nextDoc
+                                      ? `Reception assigned ${nextDoc} for ${appt.customIssue || appt.serviceTitle}`
+                                      : "Reception cleared assigned doctor",
+                                  });
+                                }}
+                                options={[
+                                  { value: "", label: "Unassigned" },
+                                  ...settings.doctors.map((doc) => ({
+                                    value: doc.name,
+                                    label: doc.name,
+                                    sublabel: doc.specialty,
+                                  })),
+                                ]}
+                                className="w-full [&>button]:w-full"
+                                menuClassName="min-w-[240px]"
+                              />
+                            </div>
+                          )}
+
                           <div className="flex flex-wrap gap-1.5">
                             <button
                               type="button"
@@ -1196,6 +1504,44 @@ export function ClinicDashboard() {
                               View Bill &amp; Rx
                             </button>
                           </div>
+
+                          {(() => {
+                            const docProfile = settings?.doctors.find(
+                              (d) =>
+                                appt.assignedDoctor &&
+                                d.name.toLowerCase() === appt.assignedDoctor.toLowerCase()
+                            );
+                            const slotBase =
+                              docProfile?.calendlyUrl ||
+                              settings?.calendlyUrl ||
+                              settings?.doctors.find((d) => d.calendlyUrl)?.calendlyUrl;
+                            if (!slotBase) return null;
+                            const prefilledSlot = buildCalendlyUrl({
+                              baseUrlOverride: slotBase,
+                              fullName: appt.fullName,
+                              email: appt.email,
+                              phone: appt.phone,
+                              serviceTitle: appt.customIssue || appt.serviceTitle,
+                              preferredDate:
+                                appt.revisitDate || appt.confirmedDate || appt.preferredDate,
+                              notes: appt.revisitReason || appt.notes,
+                            });
+                            if (!prefilledSlot) return null;
+                            const digits = appt.phone.replace(/\D/g, "");
+                            const waPhone = digits.length === 10 ? `91${digits}` : digits;
+                            const msg = `Hello ${appt.fullName} (${appt.patientId || appt.referenceId}), please pick your convenient time slot with ${appt.assignedDoctor || clinicDisplayName} here:\n${prefilledSlot}`;
+                            return (
+                              <a
+                                href={`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="liquid-pill inline-flex w-full items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold text-accent hover:bg-white"
+                              >
+                                <Calendar className="h-3.5 w-3.5" />
+                                Send Slot Link via WhatsApp
+                              </a>
+                            );
+                          })()}
 
                           {reminderNotice && reminderNotice.caseId === appt.id && (
                             <p
@@ -1491,6 +1837,8 @@ export function ClinicDashboard() {
                           )}
                         </div>
                       )}
+                      </IosCollapse>
+                      </div>
                       </IosCollapse>
                     </article>
                   );

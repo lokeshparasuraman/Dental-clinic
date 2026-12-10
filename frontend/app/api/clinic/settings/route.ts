@@ -10,6 +10,7 @@ import {
 } from "@/app/lib/clinicAuth";
 import {
   readClinicSettings,
+  sanitizeDoctorsForClient,
   writeClinicSettings,
   type ClinicSettings,
 } from "@/app/lib/settingsStore";
@@ -22,7 +23,7 @@ export async function GET() {
   }
   const settings = await readClinicSettings();
   return NextResponse.json(
-    { settings },
+    { settings: { ...settings, doctors: sanitizeDoctorsForClient(settings.doctors) } },
     { headers: { "Cache-Control": "no-store, max-age=0" } }
   );
 }
