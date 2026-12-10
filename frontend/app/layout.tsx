@@ -17,17 +17,19 @@ export const metadata: Metadata = {
   title: "Dental Clinic | Dharmapuri, Tamil Nadu",
   description:
     "Preventive, cosmetic, restorative, and family dentistry in Dharmapuri, Tamil Nadu.",
-  other: {
-    "color-scheme": "light only",
-  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  colorScheme: "only light",
-  themeColor: "#f5f6f8",
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f5f5f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#161618" },
+  ],
 };
+
+const THEME_INIT_SCRIPT = `(function(){try{var p=localStorage.getItem('dc-theme')||'system';var d=p==='dark'||(p==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var t=d?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.setAttribute('data-theme-pref',p);if(d){r.classList.add('dark');}else{r.classList.remove('dark');}r.style.colorScheme=t;}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -35,7 +37,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} h-full`}>
+    <html lang="en" className={`${inter.variable} h-full`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col selection:bg-accent/15 selection:text-ink">
         {children}
       </body>

@@ -12,6 +12,7 @@ import { Menu, X } from "lucide-react";
 import { CLINIC, NAV_LINKS } from "../../lib/site";
 import { BrandLogo } from "../BrandLogo";
 import { SectionLink } from "../ui/SectionLink";
+import { ThemeToggle } from "../ui/ThemeToggle";
 
 export default function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -56,12 +57,16 @@ export default function Header() {
         <div
           aria-hidden="true"
           onClick={() => setMenuOpen(false)}
-          className="fixed inset-0 z-40 bg-black/15 backdrop-blur-[2px] lg:hidden"
+          className="fixed inset-0 z-40 bg-black/25 backdrop-blur-md lg:hidden"
         />
       )}
 
       <header className="fixed inset-x-0 top-0 z-50 px-4 pt-3 sm:px-6">
-        <div className="liquid-pill mx-auto flex h-14 max-w-5xl items-center justify-between rounded-full px-4 sm:px-5">
+        <div className="relative mx-auto flex h-14 max-w-5xl items-center justify-between rounded-full px-4 sm:px-5">
+          <div
+            aria-hidden="true"
+            className="liquid-pill pointer-events-none absolute inset-0 -z-10 rounded-full"
+          />
           {/* Use Next.js <Link> for client-side navigation to `/` (fixes ESLint no-html-link-for-pages) */}
           <Link
             href="/"
@@ -86,13 +91,14 @@ export default function Header() {
             </ul>
           </nav>
 
-          <div className="hidden items-center gap-4 lg:flex">
+          <div className="hidden items-center gap-3 lg:flex">
             <a
               href={CLINIC.phonePrimaryHref}
               className="text-[13px] font-medium text-ink-soft transition-colors hover:text-ink"
             >
               {CLINIC.phonePrimary}
             </a>
+            <ThemeToggle />
             <SectionLink
               href="/#appointment"
               className="liquid-btn rounded-full px-4 py-1.5 text-[13px] font-medium text-white transition active:scale-[0.97]"
@@ -101,19 +107,22 @@ export default function Header() {
             </SectionLink>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setMenuOpen((prev) => !prev)}
-            className="rounded-full p-2 text-ink hover:bg-black/[0.05] lg:hidden"
-            aria-label={menuOpen ? "Close menu" : "Open menu"}
-            aria-expanded={menuOpen}
-          >
-            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
+          <div className="flex items-center gap-1.5 lg:hidden">
+            <ThemeToggle />
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              className="rounded-full p-2 text-ink hover:bg-black/[0.05]"
+              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={menuOpen}
+            >
+              {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
         </div>
 
         {menuOpen && (
-          <div className="liquid-glass mx-auto mt-2 max-h-[calc(100dvh-5.5rem)] max-w-5xl overflow-y-auto rounded-3xl p-5 lg:hidden">
+          <div className="ios-popover mx-auto mt-2 max-h-[calc(100dvh-5.5rem)] max-w-5xl overflow-y-auto rounded-3xl p-5 lg:hidden">
             <nav className="flex flex-col divide-y divide-black/[0.06]" aria-label="Mobile">
               {NAV_LINKS.map((item) => (
                 <SectionLink

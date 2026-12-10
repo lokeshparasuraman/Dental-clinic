@@ -23,6 +23,7 @@ import { notifyClinicDataChanged } from "../../lib/clinicSync";
 import { IosSelect, type IosSelectGroup } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
 import { openCalendlyPopup } from "../ui/CalendlyEmbed";
+import { AutoGrowTextarea } from "../ui/AutoGrowTextarea";
 import {
   COMMON_SYMPTOMS,
   CUSTOM_CONSULT_BASE_PRICE,
@@ -65,7 +66,7 @@ interface Confirmation {
 }
 
 const inputClass =
-  "ios-input w-full min-w-0 rounded-2xl px-4 py-3 text-sm text-ink outline-none placeholder:text-ink-soft/60";
+  "ios-input w-full min-w-0 rounded-xl px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-ink-soft/65";
 
 export default function Appointment() {
   const todayDefault = new Date().toISOString().split("T")[0];
@@ -248,7 +249,7 @@ export default function Appointment() {
           </a>
         </div>
 
-        <div className="liquid-glass min-w-0 rounded-4xl p-5 sm:p-8 lg:col-span-7">
+        <div className="liquid-glass min-w-0 rounded-3xl p-5 sm:p-7 lg:col-span-7">
           {confirmation ? (
             <div className="py-6 text-center">
               <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent/12 text-accent">
@@ -440,7 +441,7 @@ export default function Appointment() {
               {/* Live Doctor Availability Indicator & Smart Alternative Date Recommender */}
               {dateAvailability && (
                 <div
-                  className={`rounded-2xl px-4 py-3 text-xs ring-1 ${
+                  className={`rounded-xl px-3.5 py-2.5 text-xs ring-1 ${
                     dateAvailability.status === "absent"
                       ? "bg-red-50/90 text-red-900 ring-red-200"
                       : dateAvailability.status === "half-day"
@@ -516,10 +517,11 @@ export default function Appointment() {
                       key={slot.id}
                       type="button"
                       onClick={() => setForm((prev) => ({ ...prev, preferredTime: slot.id }))}
-                      className={`rounded-xl border py-2 text-xs font-medium transition ${form.preferredTime === slot.id
-                        ? "border-ink bg-ink text-white"
-                        : "border-black/10 bg-white/70 text-ink-soft hover:text-ink"
-                        }`}
+                      className={`rounded-xl py-2 text-xs font-medium transition ${
+                        form.preferredTime === slot.id
+                          ? "bg-accent text-white shadow-sm"
+                          : "bg-black/[0.05] text-ink-soft hover:bg-black/[0.08] hover:text-ink"
+                      }`}
                     >
                       {slot.label}
                     </button>
@@ -531,14 +533,14 @@ export default function Appointment() {
                 <span className="mb-1.5 block text-xs font-medium text-ink-soft">
                   Notes or medical conditions (optional)
                 </span>
-                <textarea
+                <AutoGrowTextarea
                   id="booking-notes"
                   name="notes"
                   rows={2}
                   value={form.notes}
                   onChange={setField("notes")}
                   className={inputClass}
-                  placeholder="Sensitive teeth, preferred language (Tamil/English), or anything helpful"
+                  placeholder="Sensitive teeth, preferred language, or anything helpful"
                 />
               </label>
 

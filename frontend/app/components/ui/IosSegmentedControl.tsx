@@ -71,7 +71,22 @@ export function IosSegmentedControl<T extends string>({
     <>
       {/* Small Mobile -> Large Mobile (< 768px): Apple iOS Menu Card Dropdown */}
       {useMobileMenuCard && activeItem && (
-        <div ref={menuRef} className={`relative w-full md:hidden ${className}`}>
+        <>
+          <AnimatePresence>
+            {menuOpen && (
+              <motion.div
+                aria-hidden="true"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                onClick={() => setMenuOpen(false)}
+                className="fixed inset-0 z-40 bg-black/25 backdrop-blur-md md:hidden"
+              />
+            )}
+          </AnimatePresence>
+
+          <div ref={menuRef} className={`relative z-50 w-full md:hidden ${className}`}>
           <motion.button
             type="button"
             whileTap={{ scale: 0.985 }}
@@ -91,16 +106,13 @@ export function IosSegmentedControl<T extends string>({
               </span>
             </span>
 
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-black/[0.05] px-2.5 py-1 text-[11px] font-semibold text-ink-soft">
-              <span>Menu</span>
-              <motion.span
-                animate={{ rotate: menuOpen ? 180 : 0 }}
-                transition={MENU_SPRING}
-                className="flex items-center justify-center"
-              >
-                <ChevronDown className="h-3.5 w-3.5" />
-              </motion.span>
-            </span>
+            <motion.span
+              animate={{ rotate: menuOpen ? 180 : 0 }}
+              transition={MENU_SPRING}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/[0.05] text-ink-soft"
+            >
+              <ChevronDown className="h-4 w-4" />
+            </motion.span>
           </motion.button>
 
           <AnimatePresence>
@@ -111,7 +123,7 @@ export function IosSegmentedControl<T extends string>({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.97 }}
                 transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute right-0 left-0 z-50 mt-2 origin-top overflow-hidden rounded-2xl border border-black/[0.08] bg-white/95 p-1.5 shadow-[0_22px_50px_-14px_rgba(15,23,42,0.24)] backdrop-blur-2xl"
+                className="ios-popover absolute right-0 left-0 z-50 mt-2 origin-top overflow-hidden rounded-2xl p-1.5"
               >
                 {items.map((item) => {
                   const isActive = item.id === value;
@@ -155,6 +167,7 @@ export function IosSegmentedControl<T extends string>({
             )}
           </AnimatePresence>
         </div>
+        </>
       )}
 
       {/* Tablet / PC / TV (>= 768px for 3+ tabs, or all sizes for 2-tab binary toggles) */}
@@ -162,9 +175,9 @@ export function IosSegmentedControl<T extends string>({
         role="tablist"
         className={`${
           useMobileMenuCard
-            ? "hidden md:inline-flex md:w-auto md:flex-nowrap md:rounded-full"
-            : "grid w-full grid-cols-2 rounded-full sm:inline-flex sm:w-auto sm:flex-nowrap"
-        } items-center gap-1 border border-black/[0.08] bg-black/[0.06] p-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] ${
+            ? "hidden md:inline-flex md:w-auto md:flex-nowrap md:rounded-xl"
+            : "grid w-full grid-cols-2 rounded-xl sm:inline-flex sm:w-auto sm:flex-nowrap"
+        } items-center gap-0.5 bg-black/[0.06] p-1 ${
           fullWidth ? "sm:grid sm:w-full" : ""
         } ${className}`}
         style={
@@ -180,17 +193,17 @@ export function IosSegmentedControl<T extends string>({
               role="tab"
               aria-selected={active}
               onClick={() => onChange(item.id)}
-              className={`relative inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors lg:px-3.5 ${
+              className={`relative inline-flex items-center justify-center gap-1.5 rounded-[9px] px-3 py-1.5 text-xs font-semibold transition-colors lg:px-3.5 ${
                 active
-                  ? "text-white"
-                  : "text-ink/80 hover:bg-white/60 hover:text-ink"
+                  ? "text-ink"
+                  : "text-ink-soft hover:text-ink"
               }`}
             >
               {active && (
                 <motion.span
                   layoutId={layoutId}
                   transition={MENU_SPRING}
-                  className="absolute inset-0 rounded-full bg-accent shadow-[0_4px_14px_rgba(0,113,227,0.36)]"
+                  className="ios-segment-thumb absolute inset-0 rounded-[9px]"
                 />
               )}
               <span className="relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap">

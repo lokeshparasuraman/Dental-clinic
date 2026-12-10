@@ -65,6 +65,7 @@ import {
 } from "./DoctorRecordViewerModal";
 import { IosSelect } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
+import { ThemeToggle } from "../ui/ThemeToggle";
 import {
   IosCollapse,
   IosExpandChevron,
@@ -751,7 +752,11 @@ export function DoctorPortal() {
 
   return (
     <div className="min-h-screen pb-16">
-      <header className="sticky top-0 z-30 border-b border-black/[0.06] bg-white/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-30">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 border-b border-black/[0.06] bg-white/85 backdrop-blur-xl"
+        />
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-5 lg:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <BrandLogo />
@@ -762,6 +767,7 @@ export function DoctorPortal() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <ThemeToggle />
             <IosRefreshButton
               refreshing={refreshing}
               onRefresh={() => loadCases(true)}

@@ -69,6 +69,7 @@ import { sortCases, type CaseSortOrder } from "../../lib/sortCases";
 import { buildCalendlyUrl } from "../../lib/site";
 import { IosSelect, type IosSelectGroup } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
+import { ThemeToggle } from "../ui/ThemeToggle";
 import {
   IosCollapse,
   IosExpandChevron,
@@ -681,7 +682,11 @@ export function ClinicDashboard() {
 
   return (
     <div className="min-h-screen pb-16">
-      <header className="sticky top-0 z-30 border-b border-black/[0.06] bg-white/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-30">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 border-b border-black/[0.06] bg-white/85 backdrop-blur-xl"
+        />
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-5 lg:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <BrandLogo />
@@ -704,6 +709,8 @@ export function ClinicDashboard() {
               {showWalkIn ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
               <span>{showWalkIn ? "Close" : "Walk-in"}</span>
             </button>
+
+            <ThemeToggle />
 
             <IosRefreshButton
               refreshing={refreshing}

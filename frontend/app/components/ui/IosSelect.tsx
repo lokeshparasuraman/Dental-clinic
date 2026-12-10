@@ -83,7 +83,7 @@ export function IosSelect({
     variant === "pill"
       ? "liquid-pill rounded-full px-3.5 py-2 text-xs font-medium text-ink"
       : variant === "largeField"
-        ? "ios-input w-full rounded-2xl px-4 py-3 text-sm text-ink"
+        ? "ios-input w-full rounded-xl px-3.5 py-2.5 text-sm text-ink"
         : "ios-input w-full rounded-xl px-3 py-2 text-xs font-medium text-ink";
 
   const renderOptionButton = (opt: IosSelectOption) => {

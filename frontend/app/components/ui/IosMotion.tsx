@@ -118,7 +118,7 @@ export function IosTabTransition({
   );
 }
 
-/** Smooth Apple iOS spring pill group — balanced full-width single-row capsule on desktop/TV. */
+/** Authentic Apple segmented filter bar — clean neutral elevated thumb, zero neon glow. */
 export function IosFilterPills<T extends string>({
   layoutId,
   value,
@@ -131,25 +131,25 @@ export function IosFilterPills<T extends string>({
   items: { id: T; label: string }[];
 }) {
   return (
-    <div className="liquid-pill flex w-full flex-nowrap items-center justify-between gap-1 rounded-full p-1">
+    <div className="flex w-full flex-nowrap items-center justify-between gap-0.5 rounded-xl bg-black/[0.06] p-1">
       {items.map((item) => {
         const active = value === item.id;
         return (
           <motion.button
             key={item.id}
             type="button"
-            whileTap={{ scale: 0.95 }}
+            whileTap={{ scale: 0.97 }}
             onClick={() => onChange(item.id)}
             aria-pressed={active}
-            className={`relative flex-1 rounded-full px-2 py-1.5 text-center text-[11px] font-semibold transition-colors xl:px-2.5 xl:text-xs ${
-              active ? "text-white" : "text-ink/80 hover:bg-white/70 hover:text-ink"
+            className={`relative flex-1 rounded-[9px] px-2 py-1.5 text-center text-[11px] font-semibold transition-colors xl:px-2.5 xl:text-xs ${
+              active ? "text-ink" : "text-ink-soft hover:text-ink"
             }`}
           >
             {active && (
               <motion.span
                 layoutId={layoutId}
                 transition={IOS_SPRING}
-                className="absolute inset-0 rounded-full bg-accent shadow-[0_3px_10px_rgba(0,113,227,0.35)]"
+                className="ios-segment-thumb absolute inset-0 rounded-[9px]"
               />
             )}
             <span className="relative z-10 whitespace-nowrap">{item.label}</span>

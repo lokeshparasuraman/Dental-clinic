@@ -1,5 +1,5 @@
 /**
- * Global design tokens, Apple-grade typography (SF Pro on Apple devices,
+ * Global design tokens, typography
  * Inter variable font on Windows/Linux), and Liquid Glass utility classes.
  *
  * Note: Avoid `transform: translateZ(0)` or persistent `will-change: transform`
@@ -8,27 +8,42 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light only;
-  --bg: #f5f6f8;
+  color-scheme: light dark;
+  --bg: #f5f5f7;
   --ink: #1d1d1f;
-  --ink-soft: #48484c;
+  --ink-soft: #6e6e73;
   --accent: #0071e3;
-  --dark-bg: #090b10;
+  --dark-bg: #111113;
 }
 
 html {
-  color-scheme: light only;
   overflow-x: clip;
   text-rendering: optimizeLegibility;
 }
 
-/* Crisp, high-contrast keyboard & tap focus ring visible on any device theme */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #161618;
+  --ink: #f5f5f7;
+  --ink-soft: #98989d;
+  --accent: #0a84ff;
+  --dark-bg: #111113;
+}
+
+/* Clean keyboard focus ring for buttons/links only — inputs & textareas use their own single soft ring */
 button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid #0071e3;
+a:focus-visible {
+  outline: 2px solid rgba(0, 113, 227, 0.55);
   outline-offset: 2px;
+}
+
+input:focus,
+input:focus-visible,
+textarea:focus,
+textarea:focus-visible,
+select:focus,
+select:focus-visible {
+  outline: none;
 }
 
 /* Universal Apple iOS tactile spring press animation for all clickable buttons */
@@ -77,24 +92,12 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
 
-/* Seamless viewport-locked ambient glow (never tiles or seams on mobile) */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-repeat: no-repeat;
-  background-image:
-    radial-gradient(46rem 34rem at 10% -5%, rgba(150, 200, 255, 0.18), transparent 65%),
-    radial-gradient(42rem 32rem at 92% 10%, rgba(175, 226, 224, 0.16), transparent 62%),
-    radial-gradient(38rem 30rem at 50% 95%, rgba(205, 220, 248, 0.14), transparent 65%);
-}
-
+/* Clean Apple typography & surface hierarchy — zero artificial gradient blobs */
 h1,
 h2 {
   font-family: var(--font-display);
@@ -108,91 +111,334 @@ h4 {
 }
 
 .liquid-glass {
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.92) 0%,
-    rgba(255, 255, 255, 0.78) 100%
-  );
-  backdrop-filter: blur(16px) saturate(160%);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-  border: 1px solid rgba(15, 23, 42, 0.09);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid rgba(0, 0, 0, 0.06);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.96),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.32),
-    0 10px 30px -12px rgba(15, 23, 42, 0.1);
+    0 1px 2px rgba(0, 0, 0, 0.03),
+    0 8px 24px -16px rgba(0, 0, 0, 0.08);
 }
 
 .liquid-pill {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.95) 0%,
-    rgba(248, 250, 252, 0.86) 100%
-  );
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  box-shadow:
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.98),
-    0 6px 20px -8px rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.08);
 }
 
 .liquid-dark {
-  background: linear-gradient(
-    145deg,
-    rgba(255, 255, 255, 0.11) 0%,
-    rgba(255, 255, 255, 0.04) 100%
-  );
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
-    0 18px 42px -16px rgba(0, 0, 0, 0.45);
+  background: rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .liquid-btn {
-  background: linear-gradient(180deg, #1b86f5 0%, #0071e3 100%);
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.4),
-    0 10px 24px -8px rgba(0, 113, 227, 0.5);
+  background: var(--accent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 
 .liquid-btn:hover {
-  background: linear-gradient(180deg, #278ff8 0%, #0077ed 100%);
+  filter: brightness(1.06);
 }
 
-/* Apple iOS / macOS Liquid Glass floating popover menu */
+/* Heavy frosted glass for floating menus & popovers — completely dissolves background text */
 .ios-popover {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.94) 0%,
-    rgba(250, 251, 253, 0.88) 100%
-  );
-  backdrop-filter: blur(28px) saturate(195%);
-  -webkit-backdrop-filter: blur(28px) saturate(195%);
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(40px) saturate(180%);
+  -webkit-backdrop-filter: blur(40px) saturate(180%);
   border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.98),
-    0 20px 50px -12px rgba(15, 23, 42, 0.2),
-    0 4px 12px -2px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.16);
 }
 
-/* Apple iOS form field surface */
+/* Apple iOS tonal form field (clean fill, whisper-soft border, crisp focus ring) */
 .ios-input {
-  background: rgba(255, 255, 255, 0.82);
-  border: 1px solid rgba(0, 0, 0, 0.09);
-  box-shadow:
-    inset 0 1px 2px rgba(15, 23, 42, 0.03),
-    0 1px 0 rgba(255, 255, 255, 0.8);
-  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+  background: #f5f5f7;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
 .ios-input:hover {
-  border-color: rgba(0, 0, 0, 0.16);
+  background: #efeff2;
+  border-color: rgba(0, 0, 0, 0.1);
 }
 
 .ios-input:focus {
   background: #ffffff;
-  border-color: rgba(0, 113, 227, 0.65);
-  box-shadow: 0 0 0 3.5px rgba(0, 113, 227, 0.14);
+  border-color: rgba(0, 113, 227, 0.55);
+  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.14);
+}
+
+/* Authentic Apple UISegmentedControl active thumb (elevated neutral, zero neon glow) */
+.ios-segment-thumb {
+  background: #ffffff;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.1),
+    0 0.5px 1px rgba(0, 0, 0, 0.06);
+}
+
+/* ============================================================================
+ * Apple Neutral Charcoal / Graphite Dark Mode Surfaces & Legibility Layer
+ * Scoped strictly to `html[data-theme="dark"]` (activated by Dark or Device Default).
+ * ============================================================================ */
+html[data-theme="dark"] .liquid-glass {
+  background: #1f1f22;
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme="dark"] .liquid-pill {
+  background: rgba(34, 34, 38, 0.8);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.4);
+}
+
+html[data-theme="dark"] .ios-popover {
+  background: rgba(30, 30, 34, 0.88);
+  backdrop-filter: blur(40px) saturate(180%);
+  -webkit-backdrop-filter: blur(40px) saturate(180%);
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.6);
+}
+
+html[data-theme="dark"] .ios-input {
+  background: #2a2a2e;
+  border-color: transparent;
+  color: var(--ink);
+  box-shadow: none;
+}
+
+html[data-theme="dark"] .ios-input:hover {
+  background: #303035;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="dark"] .ios-input:focus {
+  background: #2c2c30;
+  border-color: rgba(10, 132, 255, 0.55);
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.18);
+}
+
+html[data-theme="dark"] .border-ink {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+html[data-theme="dark"] .ios-segment-thumb {
+  background: #3a3a3f;
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.14),
+    0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* Keep Patient ID & dark badge surfaces crisp instead of inverting white-on-white */
+html[data-theme="dark"] .bg-ink {
+  background-color: #323238;
+  color: #f5f5f7;
+}
+
+/* Elevated surfaces & hairlines (all opacity variants covered) */
+html[data-theme="dark"] .bg-white,
+html[data-theme="dark"] .bg-white\/95,
+html[data-theme="dark"] .bg-white\/90,
+html[data-theme="dark"] .bg-white\/85,
+html[data-theme="dark"] .bg-white\/80,
+html[data-theme="dark"] .bg-white\/75,
+html[data-theme="dark"] .bg-white\/70,
+html[data-theme="dark"] .bg-white\/60 {
+  background-color: rgba(28, 28, 32, 0.92);
+}
+
+html[data-theme="dark"] [class*="bg-zinc-50"]:not([class*="bg-zinc-500"]),
+html[data-theme="dark"] [class*="bg-slate-50"]:not([class*="bg-slate-500"]),
+html[data-theme="dark"] [class*="bg-zinc-100"],
+html[data-theme="dark"] [class*="bg-slate-100"] {
+  background-color: rgba(36, 36, 40, 0.9);
+}
+
+html[data-theme="dark"] [class*="bg-zinc-200"] {
+  background-color: rgba(161, 161, 170, 0.22);
+}
+
+html[data-theme="dark"] .bg-black\/\[0\.03\],
+html[data-theme="dark"] .bg-black\/\[0\.035\],
+html[data-theme="dark"] .bg-black\/\[0\.04\],
+html[data-theme="dark"] .bg-black\/\[0\.045\],
+html[data-theme="dark"] .bg-black\/\[0\.05\],
+html[data-theme="dark"] .bg-black\/\[0\.06\],
+html[data-theme="dark"] .bg-black\/\[0\.09\],
+html[data-theme="dark"] .bg-black\/\[0\.1\],
+html[data-theme="dark"] .bg-black\/\[0\.12\] {
+  background-color: rgba(255, 255, 255, 0.075);
+}
+
+html[data-theme="dark"] [class*="border-black/"],
+html[data-theme="dark"] .border-zinc-200,
+html[data-theme="dark"] .border-zinc-300,
+html[data-theme="dark"] .border-zinc-400,
+html[data-theme="dark"] .border-white\/80 {
+  border-color: rgba(255, 255, 255, 0.11);
+}
+
+html[data-theme="dark"] [class*="divide-black/"] > :not([hidden]) ~ :not([hidden]),
+html[data-theme="dark"] .divide-zinc-100 > :not([hidden]) ~ :not([hidden]),
+html[data-theme="dark"] .divide-zinc-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+html[data-theme="dark"] [class*="ring-black/"],
+html[data-theme="dark"] .ring-white\/80 {
+  --tw-ring-color: rgba(255, 255, 255, 0.12);
+}
+
+html[data-theme="dark"] .from-white,
+html[data-theme="dark"] .from-white\/95,
+html[data-theme="dark"] .from-rose-50\/60 {
+  --tw-gradient-from: rgba(30, 30, 34, 0.95);
+}
+
+html[data-theme="dark"] .to-slate-50\/70,
+html[data-theme="dark"] .to-slate-50\/75,
+html[data-theme="dark"] .to-white\/40 {
+  --tw-gradient-to: rgba(22, 22, 25, 0.9);
+}
+
+html[data-theme="dark"] .calendar-past-tile {
+  background-color: rgba(255, 255, 255, 0.045);
+  color: rgba(245, 245, 247, 0.68);
+  --tw-ring-color: rgba(255, 255, 255, 0.11);
+}
+
+html[data-theme="dark"] .calendar-past-tile:hover {
+  background-color: rgba(255, 255, 255, 0.085);
+}
+
+html[data-theme="dark"] .hover\:bg-white:hover,
+html[data-theme="dark"] .hover\:bg-white\/90:hover,
+html[data-theme="dark"] .hover\:bg-white\/70:hover,
+html[data-theme="dark"] .hover\:bg-white\/60:hover,
+html[data-theme="dark"] .hover\:bg-black\/\[0\.04\]:hover,
+html[data-theme="dark"] .hover\:bg-black\/\[0\.05\]:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Luminous high-contrast status pills, cards & alert banners in Dark Mode */
+/* Emerald */
+html[data-theme="dark"] [class*="bg-emerald-50"]:not([class*="bg-emerald-500"]),
+html[data-theme="dark"] [class*="bg-emerald-100"] {
+  background-color: rgba(16, 185, 129, 0.16);
+}
+html[data-theme="dark"] [class*="ring-emerald-200"] {
+  --tw-ring-color: rgba(16, 185, 129, 0.34);
+}
+html[data-theme="dark"] [class*="border-emerald-200"] {
+  border-color: rgba(16, 185, 129, 0.34);
+}
+html[data-theme="dark"] .text-emerald-950,
+html[data-theme="dark"] .text-emerald-900,
+html[data-theme="dark"] .text-emerald-800,
+html[data-theme="dark"] .text-emerald-700,
+html[data-theme="dark"] .text-emerald-600 {
+  color: #6ee7b7;
+}
+
+/* Amber */
+html[data-theme="dark"] [class*="bg-amber-50"]:not([class*="bg-amber-500"]),
+html[data-theme="dark"] [class*="bg-amber-100"] {
+  background-color: rgba(245, 158, 11, 0.16);
+}
+html[data-theme="dark"] [class*="ring-amber-200"] {
+  --tw-ring-color: rgba(245, 158, 11, 0.34);
+}
+html[data-theme="dark"] .text-amber-950,
+html[data-theme="dark"] .text-amber-900,
+html[data-theme="dark"] .text-amber-800,
+html[data-theme="dark"] .text-amber-700,
+html[data-theme="dark"] .text-amber-600 {
+  color: #fcd34d;
+}
+
+/* Purple */
+html[data-theme="dark"] [class*="bg-purple-50"]:not([class*="bg-purple-500"]),
+html[data-theme="dark"] [class*="bg-purple-100"] {
+  background-color: rgba(168, 85, 247, 0.18);
+}
+html[data-theme="dark"] [class*="ring-purple-200"] {
+  --tw-ring-color: rgba(168, 85, 247, 0.36);
+}
+html[data-theme="dark"] [class*="border-purple-200"] {
+  border-color: rgba(168, 85, 247, 0.34);
+}
+html[data-theme="dark"] .text-purple-950,
+html[data-theme="dark"] .text-purple-900,
+html[data-theme="dark"] .text-purple-800,
+html[data-theme="dark"] .text-purple-700 {
+  color: #d8b4fe;
+}
+
+/* Blue & Sky */
+html[data-theme="dark"] [class*="bg-blue-50"]:not([class*="bg-blue-500"]),
+html[data-theme="dark"] [class*="bg-blue-100"],
+html[data-theme="dark"] [class*="bg-sky-50"]:not([class*="bg-sky-500"]),
+html[data-theme="dark"] [class*="bg-sky-100"] {
+  background-color: rgba(56, 189, 248, 0.16);
+}
+html[data-theme="dark"] [class*="ring-sky-200"],
+html[data-theme="dark"] [class*="ring-blue-200"] {
+  --tw-ring-color: rgba(56, 189, 248, 0.34);
+}
+html[data-theme="dark"] .text-blue-950,
+html[data-theme="dark"] .text-blue-900,
+html[data-theme="dark"] .text-blue-800,
+html[data-theme="dark"] .text-blue-700,
+html[data-theme="dark"] .text-sky-950,
+html[data-theme="dark"] .text-sky-900,
+html[data-theme="dark"] .text-sky-800,
+html[data-theme="dark"] .text-sky-700 {
+  color: #7dd3fc;
+}
+
+/* Orange */
+html[data-theme="dark"] [class*="bg-orange-50"]:not([class*="bg-orange-500"]),
+html[data-theme="dark"] [class*="bg-orange-100"] {
+  background-color: rgba(249, 115, 22, 0.18);
+}
+html[data-theme="dark"] [class*="border-orange-200"] {
+  border-color: rgba(249, 115, 22, 0.34);
+}
+html[data-theme="dark"] .text-orange-950,
+html[data-theme="dark"] .text-orange-900,
+html[data-theme="dark"] .text-orange-800,
+html[data-theme="dark"] .text-orange-700 {
+  color: #fdba74;
+}
+
+/* Red */
+html[data-theme="dark"] [class*="bg-red-50"]:not([class*="bg-red-500"]),
+html[data-theme="dark"] [class*="bg-red-100"] {
+  background-color: rgba(239, 68, 68, 0.18);
+}
+html[data-theme="dark"] [class*="ring-red-200"] {
+  --tw-ring-color: rgba(239, 68, 68, 0.36);
+}
+html[data-theme="dark"] [class*="border-red-200"] {
+  border-color: rgba(239, 68, 68, 0.34);
+}
+html[data-theme="dark"] .text-red-950,
+html[data-theme="dark"] .text-red-900,
+html[data-theme="dark"] .text-red-800,
+html[data-theme="dark"] .text-red-700,
+html[data-theme="dark"] .text-red-600 {
+  color: #fca5a5;
+}
+
+/* Neutral Zinc Text */
+html[data-theme="dark"] .text-zinc-800 {
+  color: #e4e4e7;
+}
+html[data-theme="dark"] .text-zinc-600 {
+  color: #a1a1aa;
 }

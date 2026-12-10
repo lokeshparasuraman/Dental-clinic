@@ -372,7 +372,7 @@ export function DoctorCalendarPanel({
                     isOpen
                       ? "bg-accent text-white shadow-[0_10px_24px_rgba(0,113,227,0.35)]"
                       : isPast
-                        ? "bg-black/[0.025] text-ink-soft/75 ring-1 ring-black/[0.04] hover:bg-black/[0.05]"
+                        ? "calendar-past-tile bg-black/[0.03] text-ink-soft ring-1 ring-black/[0.07] hover:bg-black/[0.05]"
                         : dayStatus === "absent"
                           ? "bg-red-50/90 text-red-950 ring-1 ring-red-200 hover:bg-red-100/80"
                           : dayStatus === "half-day"
