@@ -779,7 +779,7 @@ export function DoctorPortal() {
           </div>
         </div>
 
-        <div className="mx-auto max-w-6xl px-5 pb-3 lg:px-6">
+        <div className="mx-auto max-w-6xl px-4 pb-3 sm:px-5 lg:px-6">
           <IosSegmentedControl
             layoutId="doctor-portal-tabs"
             value={activeTab}

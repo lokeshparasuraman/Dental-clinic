@@ -77,8 +77,8 @@ import {
   IosTabTransition,
 } from "../ui/IosMotion";
 
-type FilterStatus = "all" | AppointmentStatus;
-type PortalTab = "cases" | "online" | "revisits" | "schedule" | "patients" | "settings";
+type FilterStatus = "all" | "online" | AppointmentStatus;
+type PortalTab = "cases" | "revisits" | "schedule" | "patients" | "settings";
 
 const MEDICAL_ALERT_OPTIONS = [
   "Diabetes",
@@ -562,27 +562,10 @@ export function ClinicDashboard() {
     });
   }
 
-  const onlineAppointments = useMemo(
-    () => appointments.filter((a) => a.bookingSource === "online"),
-    [appointments]
-  );
-
-  const clinicCaseAppointments = useMemo(
-    () => appointments.filter((a) => a.bookingSource !== "online"),
-    [appointments]
-  );
-
-  const activeListSource =
-    activeTab === "online" ? onlineAppointments : clinicCaseAppointments;
-
-  const totalRevisits = useMemo(
-    () => appointments.filter((a) => a.status === "revisit").length,
-    [appointments]
-  );
-
   const counts = useMemo(() => {
     const map: Record<FilterStatus, number> = {
-      all: activeListSource.length,
+      all: appointments.length,
+      online: 0,
       pending: 0,
       confirmed: 0,
       visited: 0,
@@ -592,16 +575,20 @@ export function ClinicDashboard() {
       completed: 0,
       cancelled: 0,
     };
-    for (const a of activeListSource) {
+    for (const a of appointments) {
+      if (a.bookingSource === "online") {
+        map.online += 1;
+      }
       map[a.status] = (map[a.status] || 0) + 1;
     }
     return map;
-  }, [activeListSource]);
+  }, [appointments]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = activeListSource.filter((a) => {
-      if (filter !== "all" && a.status !== filter) return false;
+    const list = appointments.filter((a) => {
+      if (filter === "online" && a.bookingSource !== "online") return false;
+      if (filter !== "all" && filter !== "online" && a.status !== filter) return false;
       if (!q) return true;
       return (
         (a.patientId || "").toLowerCase().includes(q) ||
@@ -617,7 +604,7 @@ export function ClinicDashboard() {
       );
     });
     return sortCases(list, sortOrder);
-  }, [activeListSource, filter, query, sortOrder]);
+  }, [appointments, filter, query, sortOrder]);
 
   if (!authChecked) {
     return (
@@ -683,9 +670,8 @@ export function ClinicDashboard() {
   }
 
   const navTabs: { id: PortalTab; label: string; icon: typeof ClipboardEdit }[] = [
-    { id: "cases", label: `Cases (${clinicCaseAppointments.length})`, icon: ClipboardEdit },
-    { id: "online", label: `Online Bookings (${onlineAppointments.length})`, icon: Globe },
-    { id: "revisits", label: `Re-visits (${totalRevisits})`, icon: CalendarClock },
+    { id: "cases", label: `Cases (${appointments.length})`, icon: ClipboardEdit },
+    { id: "revisits", label: `Re-visits (${counts.revisit})`, icon: CalendarClock },
     { id: "schedule", label: "Doctor Schedule", icon: Calendar },
     { id: "patients", label: "Patients", icon: Users },
     { id: "settings", label: "Settings", icon: Settings },
@@ -737,8 +723,8 @@ export function ClinicDashboard() {
           </div>
         </div>
 
-        {/* Portal Module Tabs */}
-        <div className="mx-auto max-w-6xl overflow-x-auto px-5 pb-3 lg:px-6">
+        {/* Module Navigation (Menu Card on Mobile, Segmented Control on Tablet/PC/TV) */}
+        <div className="mx-auto max-w-6xl px-4 pb-3 sm:px-5 lg:px-6">
           <IosSegmentedControl
             layoutId="clinic-portal-tabs"
             value={activeTab}
@@ -845,10 +831,9 @@ export function ClinicDashboard() {
           <ClinicSettingsPanel settings={settings} onSaved={setSettings} />
         )}
 
-        {(activeTab === "cases" || activeTab === "online") && (
+        {activeTab === "cases" && (
           <>
             {/* Walk-in / Phone Desk Quick Registration */}
-            {activeTab === "cases" && (
             <IosCollapse open={showWalkIn}>
               <form
                 onSubmit={handleCreateWalkIn}
@@ -1066,10 +1051,13 @@ export function ClinicDashboard() {
                 </div>
               </form>
             </IosCollapse>
-            )}
 
-            {/* Summary Stats */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {/* Summary Stats — Symmetrical 2x3 (Mobile), 3x2 (Tablet), 6x1 (PC/TV) */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              <div className="liquid-glass rounded-3xl p-4 sm:p-5">
+                <p className="text-xs font-medium text-ink-soft">Online</p>
+                <p className="mt-1 text-2xl font-semibold text-sky-700 sm:text-3xl">{counts.online}</p>
+              </div>
               <div className="liquid-glass rounded-3xl p-4 sm:p-5">
                 <p className="text-xs font-medium text-ink-soft">Pending</p>
                 <p className="mt-1 text-2xl font-semibold text-amber-700 sm:text-3xl">{counts.pending}</p>
@@ -1086,7 +1074,7 @@ export function ClinicDashboard() {
                 <p className="text-xs font-medium text-ink-soft">Re-visits Due</p>
                 <p className="mt-1 text-2xl font-semibold text-orange-700 sm:text-3xl">{counts.revisit}</p>
               </div>
-              <div className="liquid-glass col-span-2 rounded-3xl p-4 sm:col-span-1 sm:p-5">
+              <div className="liquid-glass rounded-3xl p-4 sm:p-5">
                 <p className="text-xs font-medium text-ink-soft">Completed</p>
                 <p className="mt-1 text-2xl font-semibold text-ink sm:text-3xl">{counts.completed}</p>
               </div>
@@ -1106,7 +1094,29 @@ export function ClinicDashboard() {
                   />
                 </div>
 
-                <div className="flex w-full items-center gap-2 sm:w-auto">
+                <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:items-center">
+                  {/* Mobile & Tablet (< lg): Clean native iOS Status Filter Dropdown — 100% accessible, zero clipping */}
+                  <div className="w-full lg:hidden">
+                    <IosSelect
+                      variant="pill"
+                      align="left"
+                      prefix="Status:"
+                      ariaLabel="Filter clinic cases by status"
+                      value={filter}
+                      onChange={(v) => setFilter(v as FilterStatus)}
+                      options={[
+                        { value: "all", label: `All (${counts.all})` },
+                        { value: "online", label: `Online Booking (${counts.online})` },
+                        ...STATUS_OPTIONS.map((tab) => ({
+                          value: tab.id,
+                          label: `${tab.label} (${counts[tab.id]})`,
+                        })),
+                      ]}
+                      className="w-full [&>button]:w-full"
+                      menuClassName="min-w-[230px]"
+                    />
+                  </div>
+
                   <IosSelect
                     variant="pill"
                     align="right"
@@ -1121,18 +1131,28 @@ export function ClinicDashboard() {
                 </div>
               </div>
 
-              <IosFilterPills
-                layoutId="reception-status-filter-pill"
-                value={filter}
-                onChange={setFilter}
-                items={[
-                  { id: "all", label: `All (${counts.all})` },
-                  ...STATUS_OPTIONS.map((tab) => ({
-                    id: tab.id,
-                    label: `${tab.label} (${counts[tab.id]})`,
-                  })),
-                ]}
-              />
+              {/* Laptop / PC / TV (>= lg): Crisp single-row pill bar, guaranteed to fit with zero wrapping */}
+              <div className="hidden lg:block">
+                <IosFilterPills
+                  layoutId="reception-status-filter-pill"
+                  value={filter}
+                  onChange={setFilter}
+                  items={[
+                    { id: "all", label: `All (${counts.all})` },
+                    { id: "online", label: `Online (${counts.online})` },
+                    ...STATUS_OPTIONS.map((tab) => ({
+                      id: tab.id,
+                      label: `${
+                        tab.id === "medication"
+                          ? "Medication"
+                          : tab.id === "revisit"
+                            ? "Re-visit"
+                            : tab.label
+                      } (${counts[tab.id]})`,
+                    })),
+                  ]}
+                />
+              </div>
             </div>
 
             {/* Live Cases List (Animated on filter / sort change) */}
@@ -1145,15 +1165,15 @@ export function ClinicDashboard() {
               ) : filtered.length === 0 ? (
                 <div className="liquid-glass rounded-3xl p-10 text-center">
                   <p className="text-base font-semibold text-ink">
-                    {activeTab === "online" ? "No online bookings found" : "No cases found"}
+                    {filter === "online" ? "No online bookings found" : "No cases found"}
                   </p>
                   <p className="mt-1 text-sm text-ink-soft">
-                    {activeTab === "online"
-                      ? onlineAppointments.length === 0
+                    {filter === "online"
+                      ? counts.online === 0
                         ? "Appointments booked by patients from the main website will appear here automatically."
-                        : "Try clearing your search or choosing another status filter."
-                      : clinicCaseAppointments.length === 0
-                        ? "Walk-in registrations created at the reception desk will appear here."
+                        : "Try clearing your search to view all online bookings."
+                      : appointments.length === 0
+                        ? "New bookings from the patient website or walk-in registrations will appear here."
                         : "Try clearing your search or choosing another status filter."}
                   </p>
                 </div>

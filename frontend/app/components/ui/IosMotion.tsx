@@ -118,7 +118,7 @@ export function IosTabTransition({
   );
 }
 
-/** Smooth Apple iOS spring pill group (used for multi-option filter bars like Reception status filters). */
+/** Smooth Apple iOS spring pill group — balanced full-width single-row capsule on desktop/TV. */
 export function IosFilterPills<T extends string>({
   layoutId,
   value,
@@ -131,7 +131,7 @@ export function IosFilterPills<T extends string>({
   items: { id: T; label: string }[];
 }) {
   return (
-    <div className="liquid-pill flex w-full flex-wrap gap-1.5 rounded-2xl p-1.5 sm:inline-flex sm:w-auto sm:rounded-full">
+    <div className="liquid-pill flex w-full flex-nowrap items-center justify-between gap-1 rounded-full p-1">
       {items.map((item) => {
         const active = value === item.id;
         return (
@@ -141,7 +141,7 @@ export function IosFilterPills<T extends string>({
             whileTap={{ scale: 0.95 }}
             onClick={() => onChange(item.id)}
             aria-pressed={active}
-            className={`relative rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`relative flex-1 rounded-full px-2 py-1.5 text-center text-[11px] font-semibold transition-colors xl:px-2.5 xl:text-xs ${
               active ? "text-white" : "text-ink/80 hover:bg-white/70 hover:text-ink"
             }`}
           >
