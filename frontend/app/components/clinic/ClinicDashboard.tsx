@@ -235,6 +235,7 @@ export function ClinicDashboard() {
     assignedDoctor: "",
     preferredDate: todayIsoDate,
     patientType: "new" as "new" | "returning",
+    patientId: "",
     notes: "",
   });
 
@@ -488,6 +489,8 @@ export function ClinicDashboard() {
           preferredDate: targetDate,
           preferredTime: "flexible",
           patientType: walkIn.patientType,
+          patientId:
+            walkIn.patientType === "returning" ? walkIn.patientId.trim() || undefined : undefined,
           bookingSource: "walk-in",
           notes: combinedNotes,
         }),
@@ -505,6 +508,7 @@ export function ClinicDashboard() {
         assignedDoctor: "",
         preferredDate: todayIsoDate,
         patientType: "new",
+        patientId: "",
         notes: "",
       });
       setWaCheckResult(null);
@@ -930,6 +934,7 @@ export function ClinicDashboard() {
                         setWalkIn((p) => ({
                           ...p,
                           patientType: v as "new" | "returning",
+                          patientId: v === "new" ? "" : p.patientId,
                         }))
                       }
                       options={[
@@ -938,6 +943,22 @@ export function ClinicDashboard() {
                       ]}
                     />
                   </div>
+
+                  {walkIn.patientType === "returning" && (
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-medium text-ink-soft">
+                        Existing Patient ID
+                      </span>
+                      <input
+                        value={walkIn.patientId}
+                        onChange={(e) =>
+                          setWalkIn((p) => ({ ...p, patientId: e.target.value.toUpperCase() }))
+                        }
+                        placeholder="e.g., PT-0001"
+                        className={`${fieldInputClass} font-mono uppercase`}
+                      />
+                    </label>
+                  )}
 
                   {walkIn.serviceId === CUSTOM_SERVICE_ID && (
                     <label className="block sm:col-span-2">

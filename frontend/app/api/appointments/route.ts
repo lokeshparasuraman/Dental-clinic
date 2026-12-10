@@ -19,6 +19,7 @@ import {
   type AppointmentPayload,
 } from "@/app/lib/automation";
 import { createAppointment, listAppointments } from "@/app/lib/appointmentsStore";
+import { listPatients } from "@/app/lib/patientsStore";
 import { isClinicAuthenticated } from "@/app/lib/clinicAuth";
 import {
   listAvailabilityEntries,
@@ -50,9 +51,20 @@ interface IncomingBody {
   preferredDate?: string;
   preferredTime?: "morning" | "afternoon" | "evening" | "flexible";
   patientType?: "new" | "returning";
+  patientId?: string;
   assignedDoctor?: string;
   bookingSource?: "online" | "walk-in";
   notes?: string;
+}
+
+function normalizePatientIdInput(raw?: string): string | undefined {
+  const trimmed = (raw || "").trim().toUpperCase();
+  if (!trimmed) return undefined;
+  const digitsMatch = /^(?:PT-?)?(\d+)$/i.exec(trimmed);
+  if (digitsMatch) {
+    return `PT-${digitsMatch[1].padStart(4, "0")}`;
+  }
+  return trimmed;
 }
 
 export async function POST(request: Request) {
@@ -153,8 +165,34 @@ export async function POST(request: Request) {
       notes: payload.notes,
     });
 
+    // If Returning Patient provided a Patient ID, verify it exists and attach to their visit history
+    const requestedPatientId =
+      body.patientType === "returning"
+        ? normalizePatientIdInput(body.patientId)
+        : undefined;
+    if (requestedPatientId) {
+      const allPatients = await listPatients();
+      const matchedExisting = allPatients.find(
+        (p) => p.patientId.toUpperCase() === requestedPatientId
+      );
+      if (!matchedExisting) {
+        return NextResponse.json(
+          {
+            error: `Patient ID ${requestedPatientId} was not found. Please check your Patient ID or leave it blank to match by phone number.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const bookingSource = body.bookingSource === "walk-in" ? "walk-in" : "online";
-    const saved = await createAppointment(payload, calendlyUrl, assignedDoctor, bookingSource);
+    const saved = await createAppointment(
+      payload,
+      calendlyUrl,
+      assignedDoctor,
+      bookingSource,
+      requestedPatientId
+    );
 
     // 1. Official Calendly API v2 (`POST /invitees`): backend-only auto-sync to Doctor's calendar
     const targetApiDoc =

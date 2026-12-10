@@ -132,14 +132,22 @@ export async function resolveOrCreatePatient(input: {
   fullName: string;
   phone: string;
   email?: string;
+  patientId?: string;
 }): Promise<PatientRecord> {
   const phoneKey = normalizePhoneKey(input.phone);
+  const requestedId = input.patientId?.trim().toUpperCase();
 
   // Check SQLite backend first so Patient IDs stay strictly sequential across DB & frontend
   const cfg = getOfflinePatientsConfig();
   if (cfg.configured) {
     try {
       const remotePatients = await listPatients();
+      if (requestedId) {
+        const byId = remotePatients.find(
+          (p) => p.patientId.toUpperCase() === requestedId
+        );
+        if (byId) return byId;
+      }
       const remoteExisting = remotePatients.find((p) => p.phoneKey === phoneKey);
       if (remoteExisting) {
         return remoteExisting;
@@ -159,6 +167,11 @@ export async function resolveOrCreatePatient(input: {
 
   const patients = await readPatients();
   const now = new Date().toISOString();
+
+  if (requestedId) {
+    const byId = patients.find((p) => p.patientId.toUpperCase() === requestedId);
+    if (byId) return byId;
+  }
 
   const existingIndex = patients.findIndex((p) => p.phoneKey === phoneKey);
   if (existingIndex !== -1) {

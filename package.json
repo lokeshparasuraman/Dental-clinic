@@ -8,7 +8,6 @@
     "build": "npm --prefix frontend run build",
     "start": "npm --prefix frontend run start",
     "lint": "npm --prefix frontend run lint",
-    "backend": "npm --prefix backend start",
-    "backend:seed": "npm --prefix backend run seed"
+    "backend": "dotnet run --project backend/DentalClinic.Backend.csproj"
   }
 }

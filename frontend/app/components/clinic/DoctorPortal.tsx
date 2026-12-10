@@ -199,6 +199,7 @@ export function DoctorPortal() {
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   const [sortOrder, setSortOrder] = useState<CaseSortOrder>("schedule-asc");
+  const [selectedDoctorFilter, setSelectedDoctorFilter] = useState<string>("all");
 
   // Medication editor states
   const [addingForId, setAddingForId] = useState<string | null>(null);
@@ -671,9 +672,48 @@ export function DoctorPortal() {
     </div>
   );
 
+  // Only show cases that have a doctor assigned (never show unassigned cases in Doctor view)
+  const allAssignedAppointments = useMemo(
+    () => appointments.filter((a) => Boolean(a.assignedDoctor?.trim())),
+    [appointments]
+  );
+
+  // Build unique doctor options from clinic roster + any assigned doctor on existing cases
+  const doctorFilterOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const d of doctors) {
+      if (d.name?.trim()) names.add(d.name.trim());
+    }
+    for (const a of allAssignedAppointments) {
+      if (a.assignedDoctor?.trim()) names.add(a.assignedDoctor.trim());
+    }
+    return [
+      { value: "all", label: `All Assigned (${allAssignedAppointments.length})` },
+      ...Array.from(names).map((name) => {
+        const count = allAssignedAppointments.filter(
+          (a) => a.assignedDoctor?.trim().toLowerCase() === name.toLowerCase()
+        ).length;
+        return { value: name, label: `${name} (${count})` };
+      }),
+    ];
+  }, [doctors, allAssignedAppointments]);
+
+  const doctorScopedAppointments = useMemo(() => {
+    if (selectedDoctorFilter === "all") return allAssignedAppointments;
+    const target = selectedDoctorFilter.toLowerCase();
+    return allAssignedAppointments.filter(
+      (a) => a.assignedDoctor?.trim().toLowerCase() === target
+    );
+  }, [allAssignedAppointments, selectedDoctorFilter]);
+
+  const doctorScopedPatients = useMemo(() => {
+    const allowedIds = new Set(doctorScopedAppointments.map((a) => a.patientId));
+    return patients.filter((p) => allowedIds.has(p.patientId));
+  }, [patients, doctorScopedAppointments]);
+
   const visibleCases = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const filtered = appointments.filter((a) => {
+    const filtered = doctorScopedAppointments.filter((a) => {
       if (!q) return true;
       return (
         a.patientId?.toLowerCase().includes(q) ||
@@ -681,12 +721,13 @@ export function DoctorPortal() {
         a.phone.toLowerCase().includes(q) ||
         a.referenceId.toLowerCase().includes(q) ||
         a.serviceTitle.toLowerCase().includes(q) ||
+        (a.assignedDoctor || "").toLowerCase().includes(q) ||
         (a.diagnosis || "").toLowerCase().includes(q) ||
         (a.medications || "").toLowerCase().includes(q)
       );
     });
     return sortCases(filtered, sortOrder);
-  }, [appointments, query, sortOrder]);
+  }, [doctorScopedAppointments, query, sortOrder]);
 
   if (!checked) {
     return (
@@ -785,7 +826,7 @@ export function DoctorPortal() {
           </div>
         </div>
 
-        <div className="mx-auto max-w-6xl px-4 pb-3 sm:px-5 lg:px-6">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 pb-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 lg:px-6">
           <IosSegmentedControl
             layoutId="doctor-portal-tabs"
             value={activeTab}
@@ -793,7 +834,7 @@ export function DoctorPortal() {
             items={[
               {
                 id: "rx",
-                label: `Cases & Rx (${appointments.length})`,
+                label: `Cases & Rx (${doctorScopedAppointments.length})`,
                 icon: <Pill className="h-3.5 w-3.5" />,
               },
               {
@@ -803,7 +844,7 @@ export function DoctorPortal() {
               },
               {
                 id: "patients",
-                label: `Patients (${patients.length})`,
+                label: `Patients (${doctorScopedPatients.length})`,
                 icon: <Users className="h-3.5 w-3.5" />,
               },
               {
@@ -813,21 +854,33 @@ export function DoctorPortal() {
               },
             ]}
           />
+
+          <IosSelect
+            variant="pill"
+            align="right"
+            prefix="Doctor:"
+            ariaLabel="Filter by assigned doctor"
+            value={selectedDoctorFilter}
+            onChange={setSelectedDoctorFilter}
+            options={doctorFilterOptions}
+            className="w-full sm:w-auto [&>button]:w-full sm:[&>button]:w-auto"
+            menuClassName="min-w-[240px]"
+          />
         </div>
       </header>
 
       <main className="mx-auto max-w-6xl px-5 pt-7 lg:px-6">
-        <IosTabTransition tabKey={activeTab}>
+        <IosTabTransition tabKey={`${activeTab}-${selectedDoctorFilter}`}>
           {activeTab === "revenue" ? (
             <RevenueAnalytics
-              appointments={appointments}
+              appointments={doctorScopedAppointments}
               onViewRecord={(appointmentId) =>
                 setViewingRecord({ appointmentId, tab: "bill" })
               }
             />
           ) : activeTab === "calendar" ? (
             <DoctorCalendarPanel
-              appointments={appointments}
+              appointments={doctorScopedAppointments}
               entries={availabilityEntries}
               doctors={doctors}
               calendlyUrl={calendlyUrl}
@@ -838,8 +891,8 @@ export function DoctorPortal() {
             />
           ) : activeTab === "patients" ? (
             <DoctorPatientsPanel
-              patients={patients}
-              appointments={appointments}
+              patients={doctorScopedPatients}
+              appointments={doctorScopedAppointments}
               onPatientsChange={(next) => {
                 setPatients(next);
                 notifyClinicDataChanged("doctor");
@@ -887,7 +940,9 @@ export function DoctorPortal() {
                   </div>
                 ) : visibleCases.length === 0 ? (
                   <div className="liquid-glass rounded-3xl p-10 text-center text-sm text-ink-soft">
-                    No patient cases match your search.
+                    {doctorScopedAppointments.length === 0
+                      ? "No patients assigned yet. Reception must assign a doctor before cases appear here."
+                      : "No assigned patient cases match your search."}
                   </div>
                 ) : (
                   visibleCases.map((appt) => {
@@ -937,6 +992,11 @@ export function DoctorPortal() {
                               <span className="rounded-full bg-black/[0.06] px-2.5 py-0.5 text-[10px] font-semibold uppercase text-ink">
                                 {appt.status}
                               </span>
+                              {appt.assignedDoctor && (
+                                <span className="rounded-full bg-purple-50 px-2.5 py-0.5 text-[10px] font-semibold text-purple-900">
+                                  {appt.assignedDoctor}
+                                </span>
+                              )}
                               <span
                                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
                                   isPaid

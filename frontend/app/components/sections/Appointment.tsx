@@ -24,6 +24,7 @@ import { IosSelect, type IosSelectGroup } from "../ui/IosSelect";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
 import { openCalendlyPopup } from "../ui/CalendlyEmbed";
 import { AutoGrowTextarea } from "../ui/AutoGrowTextarea";
+import { IosCollapse } from "../ui/IosMotion";
 import {
   COMMON_SYMPTOMS,
   CUSTOM_CONSULT_BASE_PRICE,
@@ -60,6 +61,7 @@ type PatientType = "new" | "returning";
 
 interface Confirmation {
   referenceId: string;
+  patientId?: string;
   serviceTitle: string;
   fullName: string;
   preferredDate?: string;
@@ -79,6 +81,7 @@ export default function Appointment() {
     preferredDate: todayDefault,
     preferredTime: "flexible" as TimeSlot,
     patientType: "new" as PatientType,
+    patientId: "",
     notes: "",
   });
 
@@ -174,7 +177,12 @@ export default function Appointment() {
       const res = await fetch("/api/appointments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, bookingSource: "online" }),
+        body: JSON.stringify({
+          ...form,
+          patientId:
+            form.patientType === "returning" ? form.patientId.trim() || undefined : undefined,
+          bookingSource: "online",
+        }),
       });
       const data = await res.json();
 
@@ -185,6 +193,7 @@ export default function Appointment() {
 
       setConfirmation({
         referenceId: data.referenceId,
+        patientId: data.appointment?.patientId,
         serviceTitle: data.appointment.serviceTitle,
         fullName: data.appointment.fullName,
         preferredDate: data.appointment.preferredDate,
@@ -257,6 +266,7 @@ export default function Appointment() {
               </span>
               <p className="mt-4 text-xs font-semibold uppercase tracking-[0.14em] text-ink-soft">
                 Reference {confirmation.referenceId}
+                {confirmation.patientId ? ` · Patient ID ${confirmation.patientId}` : ""}
               </p>
               <h3 className="mt-2 text-2xl font-semibold text-ink">
                 Request received, {confirmation.fullName.split(" ")[0]}.
@@ -305,12 +315,42 @@ export default function Appointment() {
                 layoutId="booking-patient-type"
                 fullWidth
                 value={form.patientType}
-                onChange={(type) => setForm((prev) => ({ ...prev, patientType: type }))}
+                onChange={(type) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    patientType: type,
+                    patientId: type === "new" ? "" : prev.patientId,
+                  }))
+                }
                 items={[
                   { id: "new", label: "New patient" },
                   { id: "returning", label: "Returning patient" },
                 ]}
               />
+
+              <IosCollapse open={form.patientType === "returning"}>
+                <label className="block pt-1">
+                  <span className="mb-1.5 block text-xs font-medium text-ink-soft">
+                    Patient ID (to link with your previous visit history)
+                  </span>
+                  <input
+                    id="booking-patient-id"
+                    name="patientId"
+                    value={form.patientId}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        patientId: e.target.value.toUpperCase(),
+                      }))
+                    }
+                    className={`${inputClass} font-mono uppercase`}
+                    placeholder="e.g., PT-0001"
+                  />
+                  <span className="mt-1 block text-[11px] text-ink-soft">
+                    Enter the Patient ID from your previous bill or prescription (optional if using the same phone number).
+                  </span>
+                </label>
+              </IosCollapse>
 
               <div className="space-y-3">
                 <div className="block">

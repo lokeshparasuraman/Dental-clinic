@@ -127,7 +127,25 @@ export function IosSelect({
   };
 
   return (
-    <div ref={rootRef} className={`relative ${variant === "pill" ? "inline-block" : "w-full"} ${className}`}>
+    <>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.14 }}
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-40 bg-black/25 backdrop-blur-md"
+          />
+        )}
+      </AnimatePresence>
+
+      <div
+        ref={rootRef}
+        className={`relative ${open ? "z-50" : ""} ${variant === "pill" ? "inline-block" : "w-full"} ${className}`}
+      >
       <button
         type="button"
         disabled={disabled}
@@ -180,6 +198,7 @@ export function IosSelect({
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+      </div>
+    </>
   );
 }

@@ -348,13 +348,15 @@ export async function createAppointment(
   payload: AppointmentPayload,
   calendlyUrl?: string | null,
   assignedDoctor?: string,
-  bookingSource: BookingSource = "online"
+  bookingSource: BookingSource = "online",
+  existingPatientId?: string
 ): Promise<{ appointment: StoredAppointment; syncedToOfflineServer: boolean }> {
   const now = new Date().toISOString();
   const patient = await resolveOrCreatePatient({
     fullName: payload.fullName,
     phone: payload.phone,
     email: payload.email,
+    patientId: existingPatientId,
   });
 
   const record: StoredAppointment = {
@@ -373,8 +375,9 @@ export async function createAppointment(
       {
         timestamp: now,
         status: "pending",
-        summary:
-          bookingSource === "online"
+        summary: existingPatientId
+          ? `Returning visit linked to ${patient.patientId} (${bookingSource === "online" ? "Online booking" : "Walk-in"})`
+          : bookingSource === "online"
             ? `Online booking requested from website (${patient.patientId})`
             : assignedDoctor?.trim()
               ? `Walk-in case registered (${patient.patientId}) · Assigned to ${assignedDoctor.trim()}`
