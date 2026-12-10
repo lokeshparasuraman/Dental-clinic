@@ -119,11 +119,11 @@ h4 {
 }
 
 .liquid-pill {
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(48px) saturate(180%);
+  -webkit-backdrop-filter: blur(48px) saturate(180%);
   border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.12);
 }
 
 .liquid-dark {
@@ -142,13 +142,13 @@ h4 {
   filter: brightness(1.06);
 }
 
-/* Heavy frosted glass for floating menus & popovers — completely dissolves background text */
+/* Heavy frosted glass for floating menus & popovers — hides background text completely */
 .ios-popover {
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(40px) saturate(180%);
-  -webkit-backdrop-filter: blur(40px) saturate(180%);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(48px) saturate(180%);
+  -webkit-backdrop-filter: blur(48px) saturate(180%);
   border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.18);
 }
 
 /* Apple iOS tonal form field (clean fill, whisper-soft border, crisp focus ring) */
@@ -188,19 +188,19 @@ html[data-theme="dark"] .liquid-glass {
 }
 
 html[data-theme="dark"] .liquid-pill {
-  background: rgba(34, 34, 38, 0.8);
-  backdrop-filter: blur(18px) saturate(155%);
-  -webkit-backdrop-filter: blur(18px) saturate(155%);
-  border-color: rgba(255, 255, 255, 0.1);
-  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.4);
+  background: rgba(28, 28, 32, 0.96);
+  backdrop-filter: blur(48px) saturate(180%);
+  -webkit-backdrop-filter: blur(48px) saturate(180%);
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: 0 6px 20px -4px rgba(0, 0, 0, 0.55);
 }
 
 html[data-theme="dark"] .ios-popover {
-  background: rgba(30, 30, 34, 0.88);
-  backdrop-filter: blur(40px) saturate(180%);
-  -webkit-backdrop-filter: blur(40px) saturate(180%);
-  border-color: rgba(255, 255, 255, 0.11);
-  box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.6);
+  background: rgba(28, 28, 32, 0.97);
+  backdrop-filter: blur(48px) saturate(180%);
+  -webkit-backdrop-filter: blur(48px) saturate(180%);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.65);
 }
 
 html[data-theme="dark"] .ios-input {
