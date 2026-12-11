@@ -1,13 +1,13 @@
 /**
- * Separate authentication & password-rotation endpoints for `/reception`, `/doctor`, and `/pharmacy`:
+ * Separate authentication endpoints for `/reception`, `/doctor`, and `/pharmacy`:
  * - GET    `?scope=reception|doctor|pharmacy`
  * - POST   `{ scope, password }`
- * - PATCH  `{ scope, currentPassword, newPassword }`
  * - DELETE `?scope=reception|doctor|pharmacy`
+ *
+ * Portal passwords are managed strictly via server environment variables.
  */
 import { NextResponse } from "next/server";
 import {
-  changePortalPassword,
   createPortalSessionToken,
   getCookieName,
   isDoctorPortalAuthenticated,
@@ -74,45 +74,6 @@ export async function POST(request: Request) {
     const token = await createPortalSessionToken(scope);
     const response = NextResponse.json({ ok: true, authenticated: true, scope });
     response.cookies.set(getCookieName(scope), token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: isSecureRequest(request),
-      path: "/",
-      maxAge: 60 * 60 * 12,
-    });
-    return response;
-  } catch {
-    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
-  }
-}
-
-export async function PATCH(request: Request) {
-  try {
-    const body = (await request.json()) as {
-      scope?: PortalScope;
-      currentPassword?: string;
-      newPassword?: string;
-    };
-    const scope = parseScope(body.scope);
-    if (!(await isScopeAuthenticated(scope))) {
-      return NextResponse.json({ error: "Sign-in required." }, { status: 401 });
-    }
-
-    const result = await changePortalPassword(
-      scope,
-      body.currentPassword || "",
-      body.newPassword || ""
-    );
-
-    if (!result.ok || !result.newToken) {
-      return NextResponse.json(
-        { error: result.error || "Could not update password." },
-        { status: 400 }
-      );
-    }
-
-    const response = NextResponse.json({ ok: true, scope });
-    response.cookies.set(getCookieName(scope), result.newToken, {
       httpOnly: true,
       sameSite: "lax",
       secure: isSecureRequest(request),

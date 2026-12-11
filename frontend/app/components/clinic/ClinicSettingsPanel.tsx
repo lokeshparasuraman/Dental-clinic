@@ -6,7 +6,7 @@
 'use client';
 
 import { FormEvent, useState } from "react";
-import { KeyRound, Plus, Save, Trash2 } from "lucide-react";
+import { Plus, Save, Trash2 } from "lucide-react";
 import { DENTAL_SERVICES } from "../../lib/services";
 import type { ClinicSettings, DoctorProfile } from "../../lib/settingsStore";
 
@@ -24,41 +24,6 @@ export function ClinicSettingsPanel({
   const [chairsText, setChairsText] = useState(settings.chairs.join(", "));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-
-  // Scrypt password rotation state for Clinic Portal
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [pwSaving, setPwSaving] = useState(false);
-  const [pwMessage, setPwMessage] = useState<{ ok: boolean; text: string } | null>(null);
-
-  async function handlePasswordChange() {
-    setPwSaving(true);
-    setPwMessage(null);
-    try {
-      const res = await fetch("/api/clinic/auth", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          scope: "reception",
-          currentPassword,
-          newPassword,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setPwMessage({ ok: false, text: data.error || "Could not update password." });
-        return;
-      }
-      setCurrentPassword("");
-      setNewPassword("");
-      setPwMessage({
-        ok: true,
-        text: "Reception password updated and stored securely with salted scrypt hashing.",
-      });
-    } finally {
-      setPwSaving(false);
-    }
-  }
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
@@ -320,66 +285,6 @@ export function ClinicSettingsPanel({
           {saving ? "Saving..." : "Save Clinic Settings"}
         </button>
         {message && <p className="text-xs font-medium text-emerald-700">{message}</p>}
-      </div>
-
-      {/* Portal Password Rotation (Salted scrypt hash) */}
-      <div className="liquid-glass rounded-3xl p-5 sm:p-6">
-        <h2 className="flex items-center gap-1.5 text-base font-semibold text-ink">
-          <KeyRound className="h-4 w-4 text-accent" />
-          Change Reception Password
-        </h2>
-        <p className="mt-0.5 text-xs text-ink-soft">
-          Uses salted <code>scrypt</code> hashing. In Vercel deployments, set{" "}
-          <code>RECEPTION_PORTAL_PASSWORD</code>, <code>DOCTOR_PORTAL_PASSWORD</code>, and{" "}
-          <code>PHARMACY_PORTAL_PASSWORD</code> in Environment Variables.
-        </p>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <label className="block">
-            <span className="mb-1 block text-[11px] font-medium text-ink-soft">
-              Current Password
-            </span>
-            <input
-              type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Enter current Clinic password"
-              className={inputCls}
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-[11px] font-medium text-ink-soft">
-              New Password (min 6 chars)
-            </span>
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Enter new Clinic password"
-              className={inputCls}
-            />
-          </label>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            disabled={pwSaving || !currentPassword || newPassword.length < 6}
-            onClick={handlePasswordChange}
-            className="liquid-pill inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-medium text-ink disabled:opacity-50"
-          >
-            {pwSaving ? "Updating..." : "Update Reception Password"}
-          </button>
-          {pwMessage && (
-            <p
-              className={`text-xs font-medium ${
-                pwMessage.ok ? "text-emerald-700" : "text-red-700"
-              }`}
-            >
-              {pwMessage.text}
-            </p>
-          )}
-        </div>
       </div>
     </form>
   );

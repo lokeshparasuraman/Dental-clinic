@@ -198,61 +198,6 @@ export async function createPortalSessionToken(scope: PortalScope): Promise<stri
   return signToken(scope, storedHash);
 }
 
-export async function changePortalPassword(
-  scope: PortalScope,
-  currentPassword: string,
-  newPassword: string
-): Promise<{ ok: boolean; error?: string; newToken?: string }> {
-  if (newPassword.trim().length < 6) {
-    return { ok: false, error: "New password must be at least 6 characters." };
-  }
-
-  if (getEnvHashOverride(scope)) {
-    return {
-      ok: false,
-      error:
-        "Portal password is managed by environment variables. Update it in your Vercel Environment Variables.",
-    };
-  }
-
-  const store = await readOrInitAuthStore();
-  const existingHash =
-    scope === "doctor"
-      ? store.doctorHash
-      : scope === "pharmacy"
-        ? store.pharmacyHash
-        : store.receptionHash;
-
-  if (!verifyHashedPassword(currentPassword, existingHash)) {
-    return { ok: false, error: "Current password is incorrect." };
-  }
-
-  const nextHash = hashPassword(newPassword);
-  const updated: AuthStoreData = {
-    ...store,
-    ...(scope === "doctor"
-      ? { doctorHash: nextHash }
-      : scope === "pharmacy"
-        ? { pharmacyHash: nextHash }
-        : { receptionHash: nextHash }),
-    updatedAt: new Date().toISOString(),
-  };
-
-  const writeResult = await writeDataJson(AUTH_FILE_NAME, updated, {
-    ignoreReadOnly: true,
-  });
-
-  if (writeResult.persistedTo !== "primary") {
-    return {
-      ok: false,
-      error:
-        "Deployment filesystem is read-only. Set RECEPTION_PORTAL_PASSWORD, DOCTOR_PORTAL_PASSWORD, and PHARMACY_PORTAL_PASSWORD in Vercel Environment Variables.",
-    };
-  }
-
-  return { ok: true, newToken: signToken(scope, nextHash) };
-}
-
 async function isScopeCookieValid(scope: PortalScope): Promise<boolean> {
   const store = await cookies();
   const token = store.get(getCookieName(scope))?.value;
