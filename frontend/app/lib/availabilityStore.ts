@@ -1,9 +1,8 @@
 /**
  * Server-Only Persistent Doctor Availability & Daily Calendar Alerts Store (`availabilityStore.ts`).
  *
- * Syncs with SQLite backend (`backend/clinic.db` -> `doctor_availability` table)
- * when `OFFLINE_SERVER_URL` is configured, with automatic JSON fallback
- * (`data/doctor-availability.json`).
+ * Syncs with the Render SQLite backend (`doctor_availability` table) when `BACKEND_URL`
+ * is configured, with automatic JSON fallback.
  */
 import type { DoctorAvailabilityEntry } from "./availabilityUtils";
 import { getBackendConfig, readDataJson, writeDataJson } from "./serverStorage";

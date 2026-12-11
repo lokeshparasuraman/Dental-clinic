@@ -229,7 +229,7 @@ export async function POST(request: Request) {
         referenceId: payload.referenceId,
         appointment: saved.appointment,
         calendlyUrl,
-        syncedToOfflineServer: saved.syncedToOfflineServer,
+        syncedToBackend: saved.syncedToBackend,
         automation,
       },
       { status: 201 }

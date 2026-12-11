@@ -1,7 +1,7 @@
 /**
  * Meta WhatsApp Cloud API integration (`frontend/app/lib/whatsappCloud.ts`).
  *
- * Configure in `frontend/.env.local`:
+ * Configure in deployment environment variables:
  * - `WHATSAPP_CLOUD_API_KEY`    — Permanent System User / Cloud API Bearer token from Meta Developers
  * - `WHATSAPP_PHONE_NUMBER_ID`  — WhatsApp Business Phone Number ID from Meta App Dashboard
  * - `WHATSAPP_GRAPH_VERSION`    — Optional Graph API version (defaults to `v21.0`)

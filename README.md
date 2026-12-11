@@ -48,47 +48,37 @@ Verify backend health at `http://localhost:4000/health`.
 
 ---
 
-## Production Environment Variables
+## Production Environment Variables (Vercel & Render Dashboard)
 
-### Frontend (`frontend/` on Vercel — see `frontend/.env.example`)
+Production variables are configured in [frontend/.env.production](frontend/.env.production) and [backend/.env.production](backend/.env.production) — set secret and host values in your **Vercel** and **Render** environment variable settings.
 
-```env
-# Render C# .NET 8 Backend
-OFFLINE_SERVER_URL=https://your-dental-backend.onrender.com
-OFFLINE_SERVER_APPOINTMENTS_PATH=/api/appointments
-OFFLINE_SERVER_PATIENTS_PATH=/api/patients
-OFFLINE_SERVER_API_KEY=your-shared-api-key
-BACKEND_REQUEST_TIMEOUT_MS=15000
+### Frontend (`frontend/` on Vercel)
 
-# Portal Session Signing & Passcodes (/reception, /doctor, /pharmacy)
-PORTAL_AUTH_SECRET=your-random-32-char-secret
-RECEPTION_PORTAL_PASSWORD=your-reception-passcode
-DOCTOR_PORTAL_PASSWORD=your-doctor-passcode
-PHARMACY_PORTAL_PASSWORD=your-pharmacy-passcode
+| Variable | Value |
+| --- | --- |
+| `BACKEND_URL` | Your live Render service URL (e.g. `https://your-dental-backend.onrender.com`) |
+| `BACKEND_API_KEY` | Shared API key matching `API_KEY` on Render |
+| `BACKEND_REQUEST_TIMEOUT_MS` | `15000` (handles Render cold starts cleanly) |
+| `PORTAL_AUTH_SECRET` | Random 32+ char secret (keeps `/reception`, `/doctor`, `/pharmacy` sessions valid across Vercel serverless functions) |
+| `RECEPTION_PORTAL_PASSWORD` | Passcode for `/reception` |
+| `DOCTOR_PORTAL_PASSWORD` | Passcode for `/doctor` |
+| `PHARMACY_PORTAL_PASSWORD` | Passcode for `/pharmacy` |
+| `WHATSAPP_CLOUD_API_KEY` | *(Optional)* Meta WhatsApp Cloud API token |
+| `WHATSAPP_PHONE_NUMBER_ID` | *(Optional)* Meta WhatsApp Business Phone Number ID |
+| `CALENDLY_API_TOKEN` | *(Optional)* Calendly API v2 token |
+| `CALENDLY_EVENT_TYPE_URI` | *(Optional)* Calendly event type URI |
 
-# Optional: Meta WhatsApp Cloud API
-WHATSAPP_CLOUD_API_KEY=
-WHATSAPP_PHONE_NUMBER_ID=
-WHATSAPP_GRAPH_VERSION=v21.0
+### Backend (`backend/` on Render)
 
-# Optional: Calendly API v2 (backend-only)
-CALENDLY_API_TOKEN=
-CALENDLY_EVENT_TYPE_URI=
-```
-
-### Backend (`backend/` on Render — see `backend/.env.example`)
-
-```env
-PORT=4000
-CLINIC_DB_PATH=/data/clinic.db
-API_KEY=your-shared-api-key
-```
-
-*(Set `API_KEY` on Render to match `OFFLINE_SERVER_API_KEY` on Vercel.)*
+| Variable | Value |
+| --- | --- |
+| `PORT` | `4000` (Render sets this automatically) |
+| `CLINIC_DB_PATH` | `/data/clinic.db` (attach a Render Persistent Disk at `/data`) |
+| `API_KEY` | Shared API key matching `BACKEND_API_KEY` on Vercel |
 
 ---
 
 ## Deployment
 
-1. **Backend (`backend/`)** — Deploy on **Render** using Docker (`Root Directory: backend`, uses `backend/Dockerfile`). Attach a persistent disk at `/data` and set `CLINIC_DB_PATH=/data/clinic.db` and `API_KEY`.
-2. **Frontend (`frontend/`)** — Deploy on **Vercel** (`Root Directory: frontend`), set `OFFLINE_SERVER_URL` to your live Render URL, set `OFFLINE_SERVER_API_KEY`, `PORTAL_AUTH_SECRET`, and the three portal password variables (`RECEPTION_PORTAL_PASSWORD`, `DOCTOR_PORTAL_PASSWORD`, `PHARMACY_PORTAL_PASSWORD`).
+1. **Backend (`backend/`)** — Deploy on **Render** using Docker (`Root Directory: backend`, uses `backend/Dockerfile`). Attach a persistent disk at `/data` and set `CLINIC_DB_PATH` and `API_KEY` in Render Environment Variables.
+2. **Frontend (`frontend/`)** — Deploy on **Vercel** (`Root Directory: frontend`) and set `BACKEND_URL`, `BACKEND_API_KEY`, `PORTAL_AUTH_SECRET`, `RECEPTION_PORTAL_PASSWORD`, `DOCTOR_PORTAL_PASSWORD`, and `PHARMACY_PORTAL_PASSWORD` in Vercel Environment Variables.

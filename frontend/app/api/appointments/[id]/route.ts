@@ -148,7 +148,7 @@ export async function PATCH(
     return NextResponse.json({
       ok: true,
       appointment: result.appointment,
-      syncedToOfflineServer: result.syncedToOfflineServer,
+      syncedToBackend: result.syncedToBackend,
     });
   } catch {
     return NextResponse.json(

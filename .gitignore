@@ -43,13 +43,13 @@ backend/obj/
 *.sln.docstates
 PublishProfiles/
 
-# Environment secrets (keep .env.example templates tracked)
+# Environment files (keep .env.production tracked without secrets; ignore local/secret env files)
 .env
 .env.*
 **/.env
 **/.env.*
-!.env.example
-!**/.env.example
+!.env.production
+!**/.env.production
 
 # Local runtime data, certificates & SQLite databases
 frontend/data/

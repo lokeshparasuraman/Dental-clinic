@@ -1,8 +1,8 @@
 /**
  * Shared server-side storage & backend client helpers (`serverStorage.ts`).
  *
- * - Supports both `OFFLINE_SERVER_*` and `BACKEND_*` / `RENDER_BACKEND_URL` env vars
- *   for seamless Render + Vercel production deployments as well as local dev.
+ * - Reads `BACKEND_URL` (or `RENDER_BACKEND_URL`) and `BACKEND_API_KEY` from
+ *   deployment environment variables.
  * - Handles read-only serverless filesystems (e.g. Vercel `/var/task`) gracefully by
  *   falling back to `os.tmpdir()` instead of crashing with `EROFS`.
  */
@@ -27,7 +27,7 @@ export async function readDataJson<T>(relativePath: string, fallback: T): Promis
 
   for (const filePath of candidates) {
     try {
-      const raw = await fs.readFile(filePath, "utf8");
+      const raw = await fs.readFile(/*turbopackIgnore: true*/ filePath, "utf8");
       return JSON.parse(raw) as T;
     } catch {
       // Try next candidate
@@ -49,8 +49,8 @@ export async function writeDataJson(
   const primaryPath = path.join(PRIMARY_DATA_DIR, relativePath);
 
   try {
-    await fs.mkdir(path.dirname(primaryPath), { recursive: true });
-    await fs.writeFile(primaryPath, serialized, "utf8");
+    await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(primaryPath), { recursive: true });
+    await fs.writeFile(/*turbopackIgnore: true*/ primaryPath, serialized, "utf8");
     return { persistedTo: "primary" };
   } catch (err) {
     if (!isReadOnlyFsError(err)) {
@@ -60,8 +60,8 @@ export async function writeDataJson(
 
   const tmpPath = path.join(FALLBACK_DATA_DIR, relativePath);
   try {
-    await fs.mkdir(path.dirname(tmpPath), { recursive: true });
-    await fs.writeFile(tmpPath, serialized, "utf8");
+    await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(tmpPath), { recursive: true });
+    await fs.writeFile(/*turbopackIgnore: true*/ tmpPath, serialized, "utf8");
     return { persistedTo: "tmp" };
   } catch (err) {
     if (options?.ignoreReadOnly) {
@@ -88,15 +88,14 @@ export interface BackendServerConfig {
 }
 
 /**
- * Resolves the remote C# / SQLite backend configuration from environment variables.
- * Supports `OFFLINE_SERVER_URL` (primary) as well as `BACKEND_URL` / `RENDER_BACKEND_URL`.
+ * Resolves the remote C# / SQLite backend configuration from deployment environment variables.
+ * Uses `BACKEND_URL` (or `RENDER_BACKEND_URL`), `BACKEND_API_KEY`, and `BACKEND_REQUEST_TIMEOUT_MS`.
  */
 export function getBackendConfig(
   defaultPath: string,
-  pathEnvVar?: "OFFLINE_SERVER_APPOINTMENTS_PATH" | "OFFLINE_SERVER_PATIENTS_PATH"
+  pathEnvVar?: "BACKEND_APPOINTMENTS_PATH" | "BACKEND_PATIENTS_PATH"
 ): BackendServerConfig {
   const rawBase =
-    process.env.OFFLINE_SERVER_URL ||
     process.env.BACKEND_URL ||
     process.env.RENDER_BACKEND_URL ||
     "";
@@ -105,11 +104,7 @@ export function getBackendConfig(
   const rawPath = (pathEnvVar ? process.env[pathEnvVar] : undefined) || defaultPath;
   const endpointPath = rawPath.trim().replace(/^([^/])/, "/$1");
 
-  const apiKey = (
-    process.env.OFFLINE_SERVER_API_KEY ||
-    process.env.BACKEND_API_KEY ||
-    ""
-  ).trim();
+  const apiKey = (process.env.BACKEND_API_KEY || "").trim();
 
   const parsedTimeout = Number(process.env.BACKEND_REQUEST_TIMEOUT_MS || "15000");
   const timeoutMs = Number.isFinite(parsedTimeout)

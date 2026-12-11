@@ -1,11 +1,9 @@
 /**
  * Automatic Zero-Cost Google Calendar & Calendly Calendar Push (`calendarPush.ts`).
  *
- * Works even from `localhost`! When `GOOGLE_CALENDAR_WEBHOOK_URL` is set in
- * `frontend/.env.local` (a free Google Apps Script Web App connected to the
- * doctor's Google Calendar), every new appointment from `/` or `/reception`
- * is pushed automatically into the doctor's Google Calendar — which immediately
- * shows up on their mobile phone AND inside Calendly (`calendly.com/app/calendar`).
+ * When `GOOGLE_CALENDAR_WEBHOOK_URL` is set in environment variables (or per-doctor
+ * webhook URL in clinic settings), every new appointment from `/` or `/reception`
+ * is pushed automatically into the doctor's Google Calendar.
  */
 import type { StoredAppointment } from "./appointmentsStore";
 

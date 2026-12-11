@@ -3,7 +3,7 @@
  * (n8n, Make, Zapier, GoHighLevel, etc.).
  *
  * Configure `AUTOMATION_WEBHOOK_URL` (and optional `AUTOMATION_WEBHOOK_SECRET`)
- * in `.env.local`. When unset, events are logged locally so the app works out of the box.
+ * in deployment environment variables. When unset, events are logged locally.
  */
 export type AutomationEventType = "appointment.requested";
 

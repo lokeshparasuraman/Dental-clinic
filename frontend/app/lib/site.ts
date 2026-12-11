@@ -2,8 +2,8 @@
  * Single source of truth for clinic identity, contact details, hours,
  * and top-level navigation links.
  *
- * Public contact values can be overridden via NEXT_PUBLIC_* env vars
- * (see `.env.example`) without modifying source files.
+ * Public contact values can be overridden via NEXT_PUBLIC_* deployment
+ * environment variables without modifying source files.
  */
 const phonePrimary = process.env.NEXT_PUBLIC_CLINIC_PHONE || "+91 98422 60450";
 const email = process.env.NEXT_PUBLIC_CLINIC_EMAIL || "hello@dentalclinic.com";

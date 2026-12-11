@@ -1,13 +1,10 @@
 /**
- * Persistent appointment storage with seamless offline-server integration.
+ * Persistent appointment storage with Render C#/.NET SQLite backend integration.
  *
  * Behavior:
- * - If `OFFLINE_SERVER_URL` is configured in `.env.local` (e.g. `http://localhost:4000`
- *   or `http://192.168.1.50:5000`), all reads/writes sync directly with your offline
- *   clinic server at `${OFFLINE_SERVER_URL}${OFFLINE_SERVER_APPOINTMENTS_PATH}`.
- * - If `OFFLINE_SERVER_URL` is not set (or the offline server is temporarily offline),
- *   appointments are safely persisted locally in `data/appointments.json` so no
- *   patient bookings are ever lost.
+ * - When `BACKEND_URL` is configured in deployment environment variables, all reads/writes
+ *   sync directly with the backend API.
+ * - Falls back to local/tmp JSON storage if the backend is unconfigured or unreachable.
  */
 import type { AppointmentPayload } from "./automation";
 import { resolveOrCreatePatient } from "./patientsStore";
@@ -210,19 +207,16 @@ export function formatPrescriptionsSummary(items: PrescriptionItem[]): string {
 }
 
 export interface StoreMeta {
-  backend: "offline-server" | "local-file";
-  offlineServerConfigured: boolean;
-  offlineServerReachable: boolean;
-  offlineServerUrl?: string;
+  backend: "remote-api" | "local-file";
+  backendConfigured: boolean;
+  backendReachable: boolean;
+  backendUrl?: string;
 }
 
 const APPOINTMENTS_FILE_NAME = "appointments.json";
 
-function getOfflineConfig() {
-  return getBackendConfig(
-    "/api/appointments",
-    "OFFLINE_SERVER_APPOINTMENTS_PATH"
-  );
+function getRemoteConfig() {
+  return getBackendConfig("/api/appointments", "BACKEND_APPOINTMENTS_PATH");
 }
 
 async function readLocalAppointments(): Promise<StoredAppointment[]> {
@@ -249,7 +243,7 @@ export async function listAppointments(): Promise<{
   appointments: StoredAppointment[];
   meta: StoreMeta;
 }> {
-  const cfg = getOfflineConfig();
+  const cfg = getRemoteConfig();
 
   if (cfg.configured) {
     try {
@@ -270,16 +264,16 @@ export async function listAppointments(): Promise<{
           return {
             appointments: sorted,
             meta: {
-              backend: "offline-server",
-              offlineServerConfigured: true,
-              offlineServerReachable: true,
-              offlineServerUrl: cfg.baseUrl,
+              backend: "remote-api",
+              backendConfigured: true,
+              backendReachable: true,
+              backendUrl: cfg.baseUrl,
             },
           };
         }
       }
     } catch {
-      // Fall back to local store if offline server is temporarily unreachable
+      // Fall back to local store if remote backend is temporarily unreachable
     }
   }
 
@@ -308,21 +302,21 @@ export async function listAppointments(): Promise<{
     appointments: sorted,
     meta: {
       backend: "local-file",
-      offlineServerConfigured: cfg.configured,
-      offlineServerReachable: false,
-      offlineServerUrl: cfg.configured ? cfg.baseUrl : undefined,
+      backendConfigured: cfg.configured,
+      backendReachable: false,
+      backendUrl: cfg.configured ? cfg.baseUrl : undefined,
     },
   };
 }
 
-/** Saves a newly submitted patient appointment to the offline server and/or local store. */
+/** Saves a newly submitted patient appointment to the backend API and/or local store. */
 export async function createAppointment(
   payload: AppointmentPayload,
   calendlyUrl?: string | null,
   assignedDoctor?: string,
   bookingSource: BookingSource = "online",
   existingPatientId?: string
-): Promise<{ appointment: StoredAppointment; syncedToOfflineServer: boolean }> {
+): Promise<{ appointment: StoredAppointment; syncedToBackend: boolean }> {
   const now = new Date().toISOString();
   const patient = await resolveOrCreatePatient({
     fullName: payload.fullName,
@@ -361,7 +355,7 @@ export async function createAppointment(
     updatedAt: now,
   };
 
-  const cfg = getOfflineConfig();
+  const cfg = getRemoteConfig();
   let synced = false;
   let savedRecord: StoredAppointment = record;
 
@@ -387,20 +381,20 @@ export async function createAppointment(
     }
   }
 
-  // Always keep local copy updated as cache / offline resilience
+  // Always keep local copy updated as cache / fallback resilience
   const existing = await readLocalAppointments();
   const next = [savedRecord, ...existing.filter((item) => item.id !== savedRecord.id)];
   await writeLocalAppointments(next);
 
-  return { appointment: savedRecord, syncedToOfflineServer: synced };
+  return { appointment: savedRecord, syncedToBackend: synced };
 }
 
 /** Updates an appointment's status, confirmed slot, or clinic notes. */
 export async function updateAppointment(
   id: string,
   patch: AppointmentPatch
-): Promise<{ appointment: StoredAppointment | null; syncedToOfflineServer: boolean }> {
-  const cfg = getOfflineConfig();
+): Promise<{ appointment: StoredAppointment | null; syncedToBackend: boolean }> {
+  const cfg = getRemoteConfig();
   const now = new Date().toISOString();
   let synced = false;
   let remoteUpdated: StoredAppointment | null = null;
@@ -430,7 +424,7 @@ export async function updateAppointment(
   const index = existing.findIndex((item) => item.id === id || item.referenceId === id);
 
   if (index === -1) {
-    return { appointment: remoteUpdated, syncedToOfflineServer: synced };
+    return { appointment: remoteUpdated, syncedToBackend: synced };
   }
 
   const prev = existing[index];
@@ -514,7 +508,7 @@ export async function updateAppointment(
   existing[index] = updated;
   await writeLocalAppointments(existing);
 
-  return { appointment: remoteUpdated ?? updated, syncedToOfflineServer: synced };
+  return { appointment: remoteUpdated ?? updated, syncedToBackend: synced };
 }
 
 /** Fetches a single appointment by ID or referenceId. */

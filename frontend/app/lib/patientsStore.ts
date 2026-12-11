@@ -1,10 +1,9 @@
 /**
  * Persistent unique Patient ID registry with automatic SQLite backend sync.
  *
- * - When `OFFLINE_SERVER_URL` is configured in `.env.local` (e.g. `http://localhost:4000`),
- *   all Patient CRUD operations (`GET`, `POST`, `PATCH`, `DELETE`) talk directly to
- *   `${OFFLINE_SERVER_URL}${OFFLINE_SERVER_PATIENTS_PATH}` (`backend/clinic.db`).
- * - Always keeps a local JSON backup (`data/patients.json`) if the backend server is offline.
+ * - When `BACKEND_URL` is configured in deployment environment variables,
+ *   all Patient CRUD operations talk directly to the backend API.
+ * - Keeps a local/tmp JSON backup if the backend server is unreachable.
  */
 import { getBackendConfig, readDataJson, writeDataJson } from "./serverStorage";
 
@@ -38,8 +37,8 @@ export interface PatientInput {
 
 const PATIENTS_FILE_NAME = "patients.json";
 
-function getOfflinePatientsConfig() {
-  return getBackendConfig("/api/patients", "OFFLINE_SERVER_PATIENTS_PATH");
+function getRemotePatientsConfig() {
+  return getBackendConfig("/api/patients", "BACKEND_PATIENTS_PATH");
 }
 
 export function normalizePhoneKey(phone: string): string {
@@ -70,7 +69,7 @@ function nextPatientId(existing: PatientRecord[]): string {
 
 /** Lists all registered patients (reads from SQLite backend when reachable, else local JSON). */
 export async function listPatients(): Promise<PatientRecord[]> {
-  const cfg = getOfflinePatientsConfig();
+  const cfg = getRemotePatientsConfig();
   if (cfg.configured) {
     try {
       const res = await fetch(cfg.fullUrl, {
@@ -113,7 +112,7 @@ export async function resolveOrCreatePatient(input: {
   const requestedId = input.patientId?.trim().toUpperCase();
 
   // Check SQLite backend first so Patient IDs stay strictly sequential across DB & frontend
-  const cfg = getOfflinePatientsConfig();
+  const cfg = getRemotePatientsConfig();
   if (cfg.configured) {
     try {
       const remotePatients = await listPatients();
@@ -181,7 +180,7 @@ export async function resolveOrCreatePatient(input: {
 export async function createPatientRecord(
   input: PatientInput
 ): Promise<{ patient?: PatientRecord; error?: string }> {
-  const cfg = getOfflinePatientsConfig();
+  const cfg = getRemotePatientsConfig();
   if (cfg.configured) {
     try {
       const res = await fetch(cfg.fullUrl, {
@@ -241,7 +240,7 @@ export async function updatePatientRecord(
   patientId: string,
   patch: Partial<PatientInput>
 ): Promise<PatientRecord | null> {
-  const cfg = getOfflinePatientsConfig();
+  const cfg = getRemotePatientsConfig();
   if (cfg.configured) {
     try {
       const res = await fetch(`${cfg.fullUrl}/${encodeURIComponent(patientId)}`, {
@@ -291,7 +290,7 @@ export async function updatePatientRecord(
 /** Deletes a patient record and cascades deletion to linked appointments (SQLite + local cache). */
 export async function deletePatientRecord(patientId: string): Promise<boolean> {
   let deletedRemote = false;
-  const cfg = getOfflinePatientsConfig();
+  const cfg = getRemotePatientsConfig();
   if (cfg.configured) {
     try {
       const res = await fetch(`${cfg.fullUrl}/${encodeURIComponent(patientId)}`, {

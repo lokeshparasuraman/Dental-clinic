@@ -8,7 +8,7 @@
  * Deployment & Serverless Safety (Vercel + Render):
  * - When `*_PORTAL_PASSWORD` / `*_PORTAL_PASSWORD_HASH` env vars are set (or when running on
  *   a read-only serverless filesystem like Vercel), hashes and HMAC session tokens are derived
- *   deterministically using `PORTAL_AUTH_SECRET` (or `AUTH_SECRET` / `OFFLINE_SERVER_API_KEY`)
+ *   deterministically using `PORTAL_AUTH_SECRET` (or `AUTH_SECRET` / `BACKEND_API_KEY`)
  *   so every serverless function instance verifies cookies identically without logging out.
  * - On writable local/Docker hosts without env overrides, rotated passwords are persisted in
  *   `data/auth.json` as `scrypt$<saltHex>$<hashHex>`.
@@ -36,7 +36,6 @@ function getAuthSecret(): string {
   return (
     process.env.PORTAL_AUTH_SECRET ||
     process.env.AUTH_SECRET ||
-    process.env.OFFLINE_SERVER_API_KEY ||
     process.env.BACKEND_API_KEY ||
     "dental-clinic-dharmapuri-portal-key-v1"
   ).trim();
