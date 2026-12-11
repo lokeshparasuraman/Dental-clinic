@@ -3,10 +3,11 @@
  */
 'use client';
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { BellRing, Calendar, CalendarClock, MessageCircle, Stethoscope } from "lucide-react";
 import type { StoredAppointment } from "../../lib/appointmentsStore";
 import type { ClinicSettings } from "../../lib/settingsStore";
+import { notifyClinicDataChanged } from "../../lib/clinicSync";
 import { IosSwitch } from "../ui/IosMotion";
 
 interface ScheduleAndRevisitsProps {
@@ -77,30 +78,52 @@ export function ScheduleAndRevisits({
       );
   }, [appointments]);
 
-  const [togglingAuto, setTogglingAuto] = useState(false);
+  const [optimisticAuto, setOptimisticAuto] = useState<boolean | null>(null);
+  const toggleSeqRef = useRef(0);
   const [runningAuto, setRunningAuto] = useState(false);
   const [autoResult, setAutoResult] = useState<string | null>(null);
 
+  const isAutoEnabled =
+    optimisticAuto !== null ? optimisticAuto : Boolean(settings.autoRemindersEnabled);
+
   async function handleToggleAutoReminders(enabled: boolean) {
-    setTogglingAuto(true);
-    setAutoResult(null);
+    const previous = isAutoEnabled;
+    const seq = ++toggleSeqRef.current;
+
+    // Instant optimistic UI update so the iOS switch glides with 0ms delay on mobile
+    setOptimisticAuto(enabled);
+    onSettingsChange?.({ ...settings, autoRemindersEnabled: enabled });
+    setAutoResult(
+      enabled
+        ? "Auto WhatsApp re-visit reminders turned ON."
+        : "Auto WhatsApp re-visit reminders turned OFF."
+    );
+
     try {
       const res = await fetch("/api/clinic/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ autoRemindersEnabled: enabled }),
       });
+
+      if (seq !== toggleSeqRef.current) return;
+
       if (res.ok) {
         const data = (await res.json()) as { settings: ClinicSettings };
+        setOptimisticAuto(null);
         onSettingsChange?.(data.settings);
-        setAutoResult(
-          enabled
-            ? "Auto WhatsApp re-visit reminders turned ON."
-            : "Auto WhatsApp re-visit reminders turned OFF."
-        );
+        notifyClinicDataChanged("reception");
+      } else {
+        // Roll back if server rejected the save
+        setOptimisticAuto(null);
+        onSettingsChange?.({ ...settings, autoRemindersEnabled: previous });
+        setAutoResult("Could not save auto reminder setting. Please try again.");
       }
-    } finally {
-      setTogglingAuto(false);
+    } catch {
+      if (seq !== toggleSeqRef.current) return;
+      setOptimisticAuto(null);
+      onSettingsChange?.({ ...settings, autoRemindersEnabled: previous });
+      setAutoResult("Network error while saving auto reminder setting.");
     }
   }
 
@@ -149,15 +172,14 @@ export function ScheduleAndRevisits({
 
             <div className="flex items-center gap-3">
               <span
-                className={`text-xs font-semibold ${
-                  settings.autoRemindersEnabled ? "text-emerald-700" : "text-ink-soft"
+                className={`min-w-[28px] text-xs font-semibold transition-colors duration-150 ${
+                  isAutoEnabled ? "text-emerald-700" : "text-ink-soft"
                 }`}
               >
-                {settings.autoRemindersEnabled ? "ON" : "OFF"}
+                {isAutoEnabled ? "ON" : "OFF"}
               </span>
               <IosSwitch
-                checked={Boolean(settings.autoRemindersEnabled)}
-                disabled={togglingAuto}
+                checked={isAutoEnabled}
                 onChange={handleToggleAutoReminders}
                 ariaLabel="Toggle automatic WhatsApp re-visit reminders"
               />

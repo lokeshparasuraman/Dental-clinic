@@ -61,6 +61,7 @@ export function BillingLedgerPanel({
   const [search, setSearch] = useState("");
   const [sortOrder, setSortOrder] = useState<CaseSortOrder>("schedule-asc");
   const [selectedModes, setSelectedModes] = useState<Record<string, PaymentMethod>>({});
+  const [optimisticPaid, setOptimisticPaid] = useState<Record<string, boolean>>({});
   const [busyCaseId, setBusyCaseId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [billNotice, setBillNotice] = useState<{
@@ -108,6 +109,7 @@ export function BillingLedgerPanel({
   }, [activeCases, sortOrder, search]);
 
   async function handleTogglePaid(appt: StoredAppointment, nextPaid: boolean) {
+    setOptimisticPaid((prev) => ({ ...prev, [appt.id]: nextPaid }));
     setBusyCaseId(appt.id);
     setError(null);
     setBillNotice(null);
@@ -150,7 +152,14 @@ export function BillingLedgerPanel({
           });
         }
       }
+    } catch {
+      setError("Network error while updating payment status.");
     } finally {
+      setOptimisticPaid((prev) => {
+        const next = { ...prev };
+        delete next[appt.id];
+        return next;
+      });
       setBusyCaseId(null);
     }
   }
@@ -222,7 +231,10 @@ export function BillingLedgerPanel({
             const sales = appt.pharmacySales ?? [];
             const medTotal = bill.totalMedicinesCost;
             const grandTotal = bill.grandTotal;
-            const isPaid = appt.paymentStatus === "paid";
+            const isPaid =
+              appt.id in optimisticPaid
+                ? optimisticPaid[appt.id]
+                : appt.paymentStatus === "paid";
             const latestTx = appt.payments?.[appt.payments.length - 1];
             const currentMode = selectedModes[appt.id] ?? appt.paymentMethod ?? "upi";
             const isBusy = busyCaseId === appt.id;

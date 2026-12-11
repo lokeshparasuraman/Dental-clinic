@@ -104,17 +104,26 @@ export function IosTabTransition({
   children: ReactNode;
 }) {
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={tabKey}
-        initial={{ opacity: 0, y: 8, scale: 0.995 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: -6, scale: 0.995 }}
-        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <div style={{ overflowAnchor: "none" }}>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={tabKey}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{
+            opacity: 1,
+            y: 0,
+            transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
+          }}
+          exit={{
+            opacity: 0,
+            y: -6,
+            transition: { duration: 0.11, ease: [0.4, 0, 1, 1] },
+          }}
+        >
+          {children}
+        </motion.div>
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -260,7 +269,14 @@ export function IosRefreshButton({
   );
 }
 
-/** Authentic Apple iOS toggle switch (`#34c759` green ON state + spring-gliding thumb). */
+const SWITCH_SPRING = {
+  type: "spring" as const,
+  stiffness: 560,
+  damping: 34,
+  mass: 0.65,
+};
+
+/** Authentic Apple iOS toggle switch (`#34c759` green ON state + GPU-composited spring thumb). */
 export function IosSwitch({
   checked,
   onChange,
@@ -280,16 +296,15 @@ export function IosSwitch({
       aria-label={ariaLabel}
       disabled={disabled}
       onClick={() => !disabled && onChange(!checked)}
-      className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer touch-manipulation select-none items-center rounded-full p-0.5 transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50 ${
         checked ? "bg-[#34c759]" : "bg-black/15"
       }`}
     >
       <motion.span
-        layout
-        transition={IOS_SPRING}
-        className={`h-6 w-6 rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.2)] ${
-          checked ? "ml-auto" : "mr-auto"
-        }`}
+        initial={false}
+        animate={{ x: checked ? 20 : 0 }}
+        transition={SWITCH_SPRING}
+        className="block h-6 w-6 rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.2)]"
       />
     </button>
   );

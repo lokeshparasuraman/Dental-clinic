@@ -10,7 +10,7 @@
  */
 'use client';
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Check, ChevronDown } from "lucide-react";
 import { CenteredPopupDialog, useIsMobile } from "./ResponsivePopup";
@@ -47,9 +47,48 @@ export function IosSegmentedControl<T extends string>({
 }: IosSegmentedControlProps<T>) {
   const [menuOpen, setMenuOpen] = useState(false);
   const isMobile = useIsMobile();
+  const switchTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (switchTimerRef.current !== null) {
+        window.clearTimeout(switchTimerRef.current);
+      }
+    };
+  }, []);
 
   const useMobileMenuCard = items.length >= 3;
   const activeItem = items.find((item) => item.id === value) ?? items[0];
+
+  function handleMobileSelect(nextId: T) {
+    setMenuOpen(false);
+    if (nextId === value) return;
+
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+
+    if (switchTimerRef.current !== null) {
+      window.clearTimeout(switchTimerRef.current);
+    }
+
+    // Let the centered sheet dismiss first, then reset scroll to top and smoothly animate in the new section.
+    switchTimerRef.current = window.setTimeout(() => {
+      switchTimerRef.current = null;
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      }
+      onChange(nextId);
+    }, 95);
+  }
+
+  function handleDesktopSelect(nextId: T) {
+    if (nextId === value) return;
+    if (useMobileMenuCard && typeof window !== "undefined" && window.scrollY > 120) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    onChange(nextId);
+  }
 
   return (
     <>
@@ -101,10 +140,7 @@ export function IosSegmentedControl<T extends string>({
                     type="button"
                     role="menuitemradio"
                     aria-checked={isActive}
-                    onClick={() => {
-                      onChange(item.id);
-                      setMenuOpen(false);
-                    }}
+                    onClick={() => handleMobileSelect(item.id)}
                     className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-3 text-left text-sm font-semibold transition-colors ${
                       isActive
                         ? "bg-accent/10 text-accent"
@@ -158,7 +194,7 @@ export function IosSegmentedControl<T extends string>({
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => onChange(item.id)}
+              onClick={() => handleDesktopSelect(item.id)}
               className={`relative inline-flex items-center justify-center gap-1.5 rounded-[9px] px-3 py-1.5 text-xs font-semibold transition-colors lg:px-3.5 ${
                 active
                   ? "text-ink"

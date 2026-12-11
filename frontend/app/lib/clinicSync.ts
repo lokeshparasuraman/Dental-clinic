@@ -9,7 +9,7 @@
  */
 'use client';
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 const CHANNEL_NAME = "dental-clinic-live-sync";
 const STORAGE_KEY = "dental_clinic_last_sync";
@@ -41,6 +41,11 @@ export function useClinicLiveSync(
   enabled: boolean,
   onSync: () => void
 ): void {
+  const onSyncRef = useRef(onSync);
+  useEffect(() => {
+    onSyncRef.current = onSync;
+  }, [onSync]);
+
   useEffect(() => {
     if (!enabled || typeof window === "undefined") return;
 
@@ -49,7 +54,7 @@ export function useClinicLiveSync(
       if ("BroadcastChannel" in window) {
         channel = new BroadcastChannel(CHANNEL_NAME);
         channel.onmessage = () => {
-          onSync();
+          onSyncRef.current();
         };
       }
     } catch {
@@ -58,13 +63,13 @@ export function useClinicLiveSync(
 
     const handleStorage = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY) {
-        onSync();
+        onSyncRef.current();
       }
     };
 
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
-        onSync();
+        onSyncRef.current();
       }
     };
 
@@ -76,5 +81,5 @@ export function useClinicLiveSync(
       window.removeEventListener("storage", handleStorage);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [enabled, onSync]);
+  }, [enabled]);
 }

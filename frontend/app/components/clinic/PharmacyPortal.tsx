@@ -91,6 +91,7 @@ export function PharmacyPortal() {
   const [unitPrice, setUnitPrice] = useState(String(PHARMACY_CATALOG[0].unitPrice));
   const [saleNote, setSaleNote] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [optimisticPaid, setOptimisticPaid] = useState<Record<string, boolean>>({});
   const [actionError, setActionError] = useState<string | null>(null);
   // Editable Pharmacy pricing drafts for Doctor-prescribed medicines, keyed by `${caseId}:${rxId}`
   const [rxPriceDrafts, setRxPriceDrafts] = useState<
@@ -154,6 +155,7 @@ export function PharmacyPortal() {
   }
 
   async function handleTogglePaid(appt: StoredAppointment, nextPaid: boolean) {
+    setOptimisticPaid((prev) => ({ ...prev, [appt.id]: nextPaid }));
     setBusyId(appt.id);
     setActionError(null);
     setBillNotice(null);
@@ -201,7 +203,14 @@ export function PharmacyPortal() {
           });
         }
       }
+    } catch {
+      setActionError("Network error while updating payment status.");
     } finally {
+      setOptimisticPaid((prev) => {
+        const next = { ...prev };
+        delete next[appt.id];
+        return next;
+      });
       setBusyId(null);
     }
   }
@@ -681,10 +690,18 @@ export function PharmacyPortal() {
                         <div className="flex flex-wrap items-center gap-2">
                           <div className="flex items-center gap-2 rounded-full bg-white/85 px-3 py-1.5 ring-1 ring-black/[0.07]">
                             <span className="text-xs font-semibold text-ink">
-                              {appt.paymentStatus === "paid" ? "Paid" : "Mark Paid"}
+                              {(appt.id in optimisticPaid
+                                ? optimisticPaid[appt.id]
+                                : appt.paymentStatus === "paid")
+                                ? "Paid"
+                                : "Mark Paid"}
                             </span>
                             <IosSwitch
-                              checked={appt.paymentStatus === "paid"}
+                              checked={
+                                appt.id in optimisticPaid
+                                  ? optimisticPaid[appt.id]
+                                  : appt.paymentStatus === "paid"
+                              }
                               disabled={isBusy}
                               onChange={(next) => handleTogglePaid(appt, next)}
                               ariaLabel={`Toggle payment completed for ${appt.fullName}`}

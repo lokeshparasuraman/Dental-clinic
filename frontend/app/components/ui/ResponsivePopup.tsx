@@ -31,7 +31,8 @@ const POPUP_SPRING = {
 };
 
 let activeScrollLocks = 0;
-let savedOverflow = "";
+let savedBodyOverflow = "";
+let savedHtmlOverflow = "";
 
 /** SSR-safe client mount check without setState-in-effect warnings. */
 export function useIsClient(): boolean {
@@ -65,14 +66,17 @@ export function useBodyScrollLock(locked: boolean): void {
   useEffect(() => {
     if (!locked || typeof document === "undefined") return;
     if (activeScrollLocks === 0) {
-      savedOverflow = document.body.style.overflow;
+      savedBodyOverflow = document.body.style.overflow;
+      savedHtmlOverflow = document.documentElement.style.overflow;
       document.body.style.overflow = "hidden";
+      document.documentElement.style.overflow = "hidden";
     }
     activeScrollLocks += 1;
     return () => {
       activeScrollLocks = Math.max(0, activeScrollLocks - 1);
       if (activeScrollLocks === 0) {
-        document.body.style.overflow = savedOverflow;
+        document.body.style.overflow = savedBodyOverflow;
+        document.documentElement.style.overflow = savedHtmlOverflow;
       }
     };
   }, [locked]);
@@ -130,19 +134,23 @@ export function CenteredPopupDialog({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
+          transition={{ duration: 0.13 }}
           onClick={onClose}
-          className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/40 p-4 backdrop-blur-md dark:bg-black/65 sm:p-6`}
+          className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/40 p-4 backdrop-blur-[6px] dark:bg-black/65 sm:p-6`}
         >
           <motion.div
             key="centered-popup-panel"
             role={role}
             aria-modal="true"
             aria-label={ariaLabel}
-            initial={{ opacity: 0, scale: 0.93, y: 14 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={POPUP_SPRING}
+            initial={{ opacity: 0, scale: 0.94, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0, transition: POPUP_SPRING }}
+            exit={{
+              opacity: 0,
+              scale: 0.96,
+              y: 8,
+              transition: { duration: 0.12, ease: [0.4, 0, 1, 1] },
+            }}
             onClick={(e) => e.stopPropagation()}
             className={`ios-popover flex max-h-[82dvh] w-full ${maxWidthClass} flex-col overflow-hidden rounded-3xl`}
           >
