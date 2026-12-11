@@ -1,13 +1,19 @@
 /**
  * Apple iOS / macOS Liquid Glass Popover Select Menu (`IosSelect`).
- * Replaces harsh native OS `<select>` popups with a frosted glass floating menu,
- * spring animation, optional status color dots, grouped sections, and Apple blue checkmark.
+ * - Mobile (< 768px): Opens centered in the viewport via portal with frosted backdrop,
+ *   title header, close button, and touch-friendly option rows.
+ * - Tablet / Laptop / Desktop / TV (>= 768px): Anchors cleanly to the trigger via
+ *   portal, clamping inside viewport edges and flipping upward if near the bottom.
  */
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useMemo, useRef, useState } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
+import {
+  AnchoredPopoverPortal,
+  CenteredPopupDialog,
+  useIsMobile,
+} from "./ResponsivePopup";
 
 export interface IosSelectOption {
   value: string;
@@ -51,7 +57,8 @@ export function IosSelect({
   menuClassName = "",
 }: IosSelectProps) {
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const isMobile = useIsMobile();
 
   const allOptions = useMemo(() => {
     if (options) return options;
@@ -60,24 +67,14 @@ export function IosSelect({
   }, [options, groups]);
 
   const selected = allOptions.find((o) => o.value === value);
+  const parsedMinWidth =
+    Number(menuClassName.match(/min-w-\[(\d+)px\]/)?.[1]) ||
+    (variant === "pill" ? 210 : 180);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+  const modalTitle =
+    ariaLabel ||
+    (prefix ? prefix.replace(/:$/, "").trim() : undefined) ||
+    placeholder;
 
   const triggerStyles =
     variant === "pill"
@@ -98,7 +95,9 @@ export function IosSelect({
           onChange(opt.value);
           setOpen(false);
         }}
-        className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-xs transition-colors ${
+        className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 text-left transition-colors ${
+          isMobile ? "py-2.5 text-[13px]" : "py-2 text-xs"
+        } ${
           isSelected
             ? "bg-accent/[0.11] font-semibold text-accent"
             : "font-medium text-ink hover:bg-black/[0.045]"
@@ -126,27 +125,29 @@ export function IosSelect({
     );
   };
 
-  return (
-    <>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            aria-hidden="true"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.14 }}
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 z-40 bg-black/35 backdrop-blur-md dark:bg-black/60"
-          />
-        )}
-      </AnimatePresence>
+  const optionsContent = groups ? (
+    <div className="space-y-1.5">
+      {groups.map((group) => (
+        <div key={group.label}>
+          <p className="px-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-soft/80">
+            {group.label}
+          </p>
+          <div className="space-y-0.5">
+            {group.options.map(renderOptionButton)}
+          </div>
+        </div>
+      ))}
+    </div>
+  ) : (
+    <div className="space-y-0.5">{allOptions.map(renderOptionButton)}</div>
+  );
 
-      <div
-        ref={rootRef}
-        className={`relative ${open ? "z-50" : ""} ${variant === "pill" ? "inline-block" : "w-full"} ${className}`}
-      >
+  return (
+    <div
+      className={`relative ${variant === "pill" ? "inline-block" : "w-full"} ${className}`}
+    >
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         aria-label={ariaLabel}
@@ -167,38 +168,32 @@ export function IosSelect({
         <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-ink-soft/80" />
       </button>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            role="listbox"
-            initial={{ opacity: 0, y: -4, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.97 }}
-            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className={`ios-popover absolute z-50 mt-1.5 max-h-72 min-w-[210px] overflow-y-auto rounded-2xl p-1.5 ${
-              align === "right" ? "right-0" : "left-0"
-            } ${variant !== "pill" ? "w-full" : ""} ${menuClassName}`}
-          >
-            {groups ? (
-              <div className="space-y-1.5">
-                {groups.map((group) => (
-                  <div key={group.label}>
-                    <p className="px-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-soft/80">
-                      {group.label}
-                    </p>
-                    <div className="space-y-0.5">
-                      {group.options.map(renderOptionButton)}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-0.5">{allOptions.map(renderOptionButton)}</div>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
-      </div>
-    </>
+      {isMobile ? (
+        <CenteredPopupDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title={modalTitle}
+          role="listbox"
+          ariaLabel={ariaLabel || modalTitle}
+          maxWidthClass="max-w-sm"
+        >
+          {optionsContent}
+        </CenteredPopupDialog>
+      ) : (
+        <AnchoredPopoverPortal
+          open={open}
+          onClose={() => setOpen(false)}
+          triggerRef={triggerRef}
+          align={align}
+          minWidth={parsedMinWidth}
+          matchTriggerWidth={variant !== "pill"}
+          role="listbox"
+          ariaLabel={ariaLabel}
+          className={menuClassName}
+        >
+          {optionsContent}
+        </AnchoredPopoverPortal>
+      )}
+    </div>
   );
 }

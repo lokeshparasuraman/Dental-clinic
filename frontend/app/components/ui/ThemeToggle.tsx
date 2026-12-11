@@ -3,12 +3,18 @@
  * - Always defaults to `"system"` (Device Default) when no manual choice is saved.
  * - Live-syncs with OS `prefers-color-scheme` when set to Device Default.
  * - Syncs instantaneously across all open tabs (`/`, `/reception`, `/doctor`, `/pharmacy`).
+ * - Opens centered on mobile (< 768px) and anchored via viewport-aware portal on >= 768px.
  */
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Check, Contrast, Moon, Sun } from "lucide-react";
+import {
+  AnchoredPopoverPortal,
+  CenteredPopupDialog,
+  useIsMobile,
+} from "./ResponsivePopup";
 
 export type ThemePreference = "system" | "light" | "dark";
 
@@ -76,7 +82,8 @@ export function ThemeToggle({ align = "right" }: { align?: "left" | "right" }) {
     getServerSnapshot
   );
   const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     applyThemeToDocument(pref);
@@ -92,24 +99,6 @@ export function ThemeToggle({ align = "right" }: { align?: "left" | "right" }) {
     };
   }, [pref]);
 
-  useEffect(() => {
-    if (!open) return;
-    function onOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onOutside);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onOutside);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
   function selectTheme(next: ThemePreference) {
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
@@ -124,9 +113,40 @@ export function ThemeToggle({ align = "right" }: { align?: "left" | "right" }) {
   const ActiveIcon =
     pref === "dark" ? Moon : pref === "light" ? Sun : Contrast;
 
+  const menuItems = (
+    <div className="space-y-0.5">
+      {THEME_OPTIONS.map(({ id, label, icon: Icon }) => {
+        const active = pref === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            role="menuitemradio"
+            aria-checked={active}
+            onClick={() => selectTheme(id)}
+            className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 text-left font-semibold transition-colors ${
+              isMobile ? "py-2.5 text-sm" : "py-2 text-xs"
+            } ${
+              active
+                ? "bg-accent/12 text-accent"
+                : "text-ink hover:bg-black/[0.05]"
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <Icon className="h-4 w-4" />
+              <span>{label}</span>
+            </span>
+            {active && <Check className="h-4 w-4 text-accent" strokeWidth={2.5} />}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
-    <div ref={containerRef} className="relative shrink-0">
+    <div className="relative shrink-0">
       <motion.button
+        ref={triggerRef}
         type="button"
         whileTap={{ scale: 0.93 }}
         onClick={() => setOpen((v) => !v)}
@@ -139,44 +159,31 @@ export function ThemeToggle({ align = "right" }: { align?: "left" | "right" }) {
         <ActiveIcon className="h-4 w-4" />
       </motion.button>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            role="menu"
-            initial={{ opacity: 0, y: -6, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.96 }}
-            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className={`ios-popover absolute z-50 mt-2 w-44 overflow-hidden rounded-2xl p-1.5 ${
-              align === "left" ? "left-0" : "right-0"
-            }`}
-          >
-            {THEME_OPTIONS.map(({ id, label, icon: Icon }) => {
-              const active = pref === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={active}
-                  onClick={() => selectTheme(id)}
-                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors ${
-                    active
-                      ? "bg-accent/12 text-accent"
-                      : "text-ink hover:bg-black/[0.05]"
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{label}</span>
-                  </span>
-                  {active && <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2.5} />}
-                </button>
-              );
-            })}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {isMobile ? (
+        <CenteredPopupDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title="Appearance"
+          role="menu"
+          ariaLabel="Appearance theme"
+          maxWidthClass="max-w-xs"
+        >
+          {menuItems}
+        </CenteredPopupDialog>
+      ) : (
+        <AnchoredPopoverPortal
+          open={open}
+          onClose={() => setOpen(false)}
+          triggerRef={triggerRef}
+          align={align}
+          minWidth={176}
+          matchTriggerWidth={false}
+          role="menu"
+          ariaLabel="Appearance theme"
+        >
+          {menuItems}
+        </AnchoredPopoverPortal>
+      )}
     </div>
   );
 }

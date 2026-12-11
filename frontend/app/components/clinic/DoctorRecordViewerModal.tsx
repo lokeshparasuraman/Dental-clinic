@@ -8,7 +8,7 @@
  */
 'use client';
 
-import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -26,6 +26,11 @@ import type { StoredAppointment } from "../../lib/appointmentsStore";
 import { calculateCaseBill } from "../../lib/billingSummary";
 import { IosSegmentedControl } from "../ui/IosSegmentedControl";
 import { IosTabTransition } from "../ui/IosMotion";
+import {
+  useBodyScrollLock,
+  useEscapeDismiss,
+  useIsClient,
+} from "../ui/ResponsivePopup";
 import { PatientReportsSection } from "./PatientReportsSection";
 
 export type DoctorRecordViewTab = "rx" | "bill";
@@ -60,15 +65,9 @@ export function DoctorRecordViewerModal({
   onClose,
   viewerLabel = "Doctor View-Only Record",
 }: DoctorRecordViewerModalProps) {
-  // Close on Escape key
-  useEffect(() => {
-    if (!appointment) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [appointment, onClose]);
+  const isClient = useIsClient();
+  useBodyScrollLock(Boolean(appointment));
+  useEscapeDismiss(Boolean(appointment), onClose);
 
   const rxList = appointment?.prescriptions ?? [];
   const archiveCount = appointment?.prescriptionArchive?.length ?? 0;
@@ -82,7 +81,9 @@ export function DoctorRecordViewerModal({
     ? Object.entries(appointment.dentalChart)
     : [];
 
-  return (
+  if (!isClient) return null;
+
+  return createPortal(
     <AnimatePresence>
       {appointment && (
         <motion.div
@@ -92,7 +93,7 @@ export function DoctorRecordViewerModal({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-2.5 backdrop-blur-md sm:p-6"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/35 p-3 backdrop-blur-md dark:bg-black/60 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label={`View prescription and bill for ${appointment.fullName}`}
@@ -104,7 +105,7 @@ export function DoctorRecordViewerModal({
             exit={{ opacity: 0, scale: 0.96, y: 14 }}
             transition={{ type: "spring", stiffness: 380, damping: 32, mass: 0.9 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/80 bg-white/95 shadow-[0_32px_90px_rgba(15,23,42,0.28)] backdrop-blur-2xl sm:max-h-[88vh] sm:rounded-[28px]"
+            className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/80 bg-white/95 shadow-[0_32px_90px_rgba(15,23,42,0.28)] backdrop-blur-2xl sm:max-h-[88dvh] sm:rounded-[28px]"
           >
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-3 border-b border-black/[0.06] bg-gradient-to-b from-white to-slate-50/70 px-4 py-3.5 sm:px-6 sm:py-4">
@@ -601,6 +602,7 @@ export function DoctorRecordViewerModal({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

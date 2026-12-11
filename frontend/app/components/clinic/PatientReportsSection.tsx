@@ -7,7 +7,8 @@
  */
 'use client';
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Download,
@@ -27,6 +28,11 @@ import type {
 } from "../../lib/appointmentsStore";
 import { IosSelect } from "../ui/IosSelect";
 import { IosCollapse } from "../ui/IosMotion";
+import {
+  useBodyScrollLock,
+  useEscapeDismiss,
+  useIsClient,
+} from "../ui/ResponsivePopup";
 
 const REPORT_CATEGORIES: ReportCategory[] = [
   "X-Ray / OPG",
@@ -79,14 +85,9 @@ export function PatientReportsSection({
     useState<PatientReportAttachment | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    if (!previewReport) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPreviewReport(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [previewReport]);
+  const isClient = useIsClient();
+  useBodyScrollLock(Boolean(previewReport));
+  useEscapeDismiss(Boolean(previewReport), () => setPreviewReport(null));
 
   async function handleUpload(e: FormEvent) {
     e.preventDefault();
@@ -343,29 +344,31 @@ export function PatientReportsSection({
       )}
 
       {/* In-Site Apple Liquid Glass Report Preview Lightbox Modal */}
-      <AnimatePresence>
-        {previewReport && (
-          <motion.div
-            key="report-preview-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={() => setPreviewReport(null)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-3 backdrop-blur-md sm:p-6"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Preview report ${previewReport.title}`}
-          >
-            <motion.div
-              key="report-preview-sheet"
-              initial={{ opacity: 0, scale: 0.94, y: 18 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 12 }}
-              transition={{ type: "spring", stiffness: 380, damping: 32 }}
-              onClick={(e) => e.stopPropagation()}
-              className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-[0_32px_90px_rgba(15,23,42,0.35)]"
-            >
+      {isClient &&
+        createPortal(
+          <AnimatePresence>
+            {previewReport && (
+              <motion.div
+                key="report-preview-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                onClick={() => setPreviewReport(null)}
+                className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-3 backdrop-blur-md dark:bg-black/70 sm:p-6"
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Preview report ${previewReport.title}`}
+              >
+                <motion.div
+                  key="report-preview-sheet"
+                  initial={{ opacity: 0, scale: 0.94, y: 18 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                  transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-[0_32px_90px_rgba(15,23,42,0.35)]"
+                >
               <div className="flex items-center justify-between gap-3 border-b border-black/[0.06] px-5 py-3.5">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -416,10 +419,12 @@ export function PatientReportsSection({
                   />
                 )}
               </div>
-            </motion.div>
-          </motion.div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </div>
   );
 }

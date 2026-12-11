@@ -10,7 +10,8 @@
  */
 'use client';
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -34,6 +35,11 @@ import type {
 import { buildCalendlyUrl } from "../../lib/site";
 import { openCalendlyPopup } from "../ui/CalendlyEmbed";
 import { IosTabTransition } from "../ui/IosMotion";
+import {
+  useBodyScrollLock,
+  useEscapeDismiss,
+  useIsClient,
+} from "../ui/ResponsivePopup";
 
 interface DoctorCalendarPanelProps {
   appointments: StoredAppointment[];
@@ -116,14 +122,9 @@ export function DoctorCalendarPanel({
   const [savingDay, setSavingDay] = useState(false);
   const [dayNotice, setDayNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
-  useEffect(() => {
-    if (!modalDate) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setModalDate(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [modalDate]);
+  const isClient = useIsClient();
+  useBodyScrollLock(Boolean(modalDate));
+  useEscapeDismiss(Boolean(modalDate), () => setModalDate(null));
 
   // Selected doctor for per-doctor schedule view
   const [selectedDoctorId, setSelectedDoctorId] = useState(doctors[0]?.id ?? "");
@@ -589,29 +590,31 @@ export function DoctorCalendarPanel({
       </div>
 
       {/* Apple iOS Spring Popup Modal for Clicked Calendar Date */}
-      <AnimatePresence>
-        {modalDate && (
-          <motion.div
-            key="calendar-day-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={() => setModalDate(null)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-3 backdrop-blur-md sm:p-6"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Schedule and availability for ${modalDate}`}
-          >
-            <motion.div
-              key="calendar-day-sheet"
-              initial={{ opacity: 0, scale: 0.94, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 14 }}
-              transition={{ type: "spring", stiffness: 400, damping: 32, mass: 0.85 }}
-              onClick={(e) => e.stopPropagation()}
-              className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-white/80 bg-white/95 shadow-[0_32px_90px_rgba(15,23,42,0.28)] backdrop-blur-2xl"
-            >
+      {isClient &&
+        createPortal(
+          <AnimatePresence>
+            {modalDate && (
+              <motion.div
+                key="calendar-day-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                onClick={() => setModalDate(null)}
+                className="fixed inset-0 z-[100] flex items-center justify-center bg-black/35 p-3 backdrop-blur-md dark:bg-black/60 sm:p-6"
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Schedule and availability for ${modalDate}`}
+              >
+                <motion.div
+                  key="calendar-day-sheet"
+                  initial={{ opacity: 0, scale: 0.94, y: 20 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95, y: 14 }}
+                  transition={{ type: "spring", stiffness: 400, damping: 32, mass: 0.85 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-white/80 bg-white/95 shadow-[0_32px_90px_rgba(15,23,42,0.28)] backdrop-blur-2xl"
+                >
               <div className="flex items-start justify-between gap-3 border-b border-black/[0.06] bg-gradient-to-b from-white to-slate-50/70 px-5 py-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -843,10 +846,12 @@ export function DoctorCalendarPanel({
                   </form>
                 )}
               </div>
-            </motion.div>
-          </motion.div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </div>
   );
 }

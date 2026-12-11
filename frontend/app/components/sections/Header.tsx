@@ -1,8 +1,8 @@
 /**
- * Floating Liquid Glass navigation bar with responsive mobile drawer.
- * - Uses `position: fixed` (with an inline spacer) so locking body scroll when
- *   the mobile menu opens never breaks header positioning after scrolling down.
- * - Section links scroll smoothly in place; clicking the logo reloads `/`.
+ * Floating Liquid Glass navigation bar with centered mobile/tablet popup drawer.
+ * - Uses `position: fixed` (with an inline spacer) for the top pill bar.
+ * - Mobile/tablet menu (< 1024px) portals into `document.body` and centers cleanly
+ *   in the viewport on all phone and tablet screen sizes.
  */
 'use client';
 
@@ -11,11 +11,13 @@ import Link from "next/link";
 import { Menu, X } from "lucide-react";
 import { CLINIC, NAV_LINKS } from "../../lib/site";
 import { BrandLogo } from "../BrandLogo";
+import { CenteredPopupDialog, useMediaQuery } from "../ui/ResponsivePopup";
 import { SectionLink } from "../ui/SectionLink";
 import { ThemeToggle } from "../ui/ThemeToggle";
 
 export default function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const isCompactNav = useMediaQuery("(max-width: 1023px)");
 
   // Always start at the top on full page load / browser reload
   useEffect(() => {
@@ -28,23 +30,6 @@ export default function Header() {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, []);
 
-  useEffect(() => {
-    document.body.style.overflow = menuOpen ? "hidden" : "";
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    };
-    const onResize = () => {
-      if (window.innerWidth >= 1024) setMenuOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("resize", onResize);
-    return () => {
-      document.body.style.overflow = "";
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [menuOpen]);
-
   /** Closes the mobile drawer and scrolls to the top when clicking the brand mark. */
   function handleLogoClick() {
     setMenuOpen(false);
@@ -53,21 +38,12 @@ export default function Header() {
 
   return (
     <>
-      {menuOpen && (
-        <div
-          aria-hidden="true"
-          onClick={() => setMenuOpen(false)}
-          className="fixed inset-0 z-40 bg-black/35 backdrop-blur-md dark:bg-black/60 lg:hidden"
-        />
-      )}
-
       <header className="fixed inset-x-0 top-0 z-50 px-4 pt-3 sm:px-6">
         <div className="relative mx-auto flex h-14 max-w-5xl items-center justify-between rounded-full px-4 sm:px-5">
           <div
             aria-hidden="true"
             className="liquid-pill pointer-events-none absolute inset-0 -z-10 rounded-full"
           />
-          {/* Use Next.js <Link> for client-side navigation to `/` (fixes ESLint no-html-link-for-pages) */}
           <Link
             href="/"
             onClick={handleLogoClick}
@@ -120,39 +96,46 @@ export default function Header() {
             </button>
           </div>
         </div>
-
-        {menuOpen && (
-          <div className="ios-popover mx-auto mt-2 max-h-[calc(100dvh-5.5rem)] max-w-5xl overflow-y-auto rounded-3xl p-5 lg:hidden">
-            <nav className="flex flex-col divide-y divide-black/[0.06]" aria-label="Mobile">
-              {NAV_LINKS.map((item) => (
-                <SectionLink
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMenuOpen(false)}
-                  className="py-3.5 text-base font-medium text-ink"
-                >
-                  {item.label}
-                </SectionLink>
-              ))}
-            </nav>
-            <div className="mt-4 flex flex-col gap-2.5">
-              <SectionLink
-                href="/#appointment"
-                onClick={() => setMenuOpen(false)}
-                className="liquid-btn rounded-full py-3 text-center text-sm font-medium text-white"
-              >
-                Book a visit
-              </SectionLink>
-              <a
-                href={CLINIC.phonePrimaryHref}
-                className="py-2 text-center text-sm font-medium text-ink-soft"
-              >
-                {CLINIC.phonePrimary}
-              </a>
-            </div>
-          </div>
-        )}
       </header>
+
+      <CenteredPopupDialog
+        open={menuOpen && isCompactNav}
+        onClose={() => setMenuOpen(false)}
+        title={<BrandLogo />}
+        role="dialog"
+        ariaLabel="Site navigation menu"
+        maxWidthClass="max-w-sm"
+      >
+        <div className="px-2 pb-2">
+          <nav className="flex flex-col divide-y divide-black/[0.06]" aria-label="Mobile">
+            {NAV_LINKS.map((item) => (
+              <SectionLink
+                key={item.href}
+                href={item.href}
+                onClick={() => setMenuOpen(false)}
+                className="rounded-xl px-2 py-3.5 text-center text-base font-medium text-ink transition-colors hover:bg-black/[0.04]"
+              >
+                {item.label}
+              </SectionLink>
+            ))}
+          </nav>
+          <div className="mt-4 flex flex-col gap-2.5">
+            <SectionLink
+              href="/#appointment"
+              onClick={() => setMenuOpen(false)}
+              className="liquid-btn rounded-full py-3 text-center text-sm font-medium text-white"
+            >
+              Book a visit
+            </SectionLink>
+            <a
+              href={CLINIC.phonePrimaryHref}
+              className="py-1.5 text-center text-sm font-medium text-ink-soft hover:text-ink"
+            >
+              {CLINIC.phonePrimary}
+            </a>
+          </div>
+        </div>
+      </CenteredPopupDialog>
 
       <div className="h-18" aria-hidden="true" />
     </>
