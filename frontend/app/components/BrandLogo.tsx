@@ -19,7 +19,7 @@ export function BrandLogo() {
         viewBox="0 0 64 64"
         fill="none"
         aria-hidden="true"
-        className="shrink-0 drop-shadow-[0_4px_10px_rgba(0,113,227,0.28)]"
+        className="shrink-0"
       >
         <defs>
           <linearGradient id={bgId} x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">

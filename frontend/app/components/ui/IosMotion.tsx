@@ -54,8 +54,8 @@ export function IosExpandChevron({
       }}
       className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
         expanded
-          ? "bg-accent text-white shadow-[0_3px_10px_rgba(0,113,227,0.35)]"
-          : "bg-black/[0.06] text-ink/75 hover:bg-accent/15 hover:text-accent group-hover:bg-accent/12 group-hover:text-accent"
+          ? "bg-accent text-white"
+          : "bg-black/[0.05] text-ink/75 hover:bg-black/[0.09] hover:text-ink"
       }`}
     >
       <svg
@@ -184,10 +184,10 @@ export function IosRefreshButton({
       title={isBusy ? "Refreshing..." : justUpdated ? "Updated" : "Refresh"}
       className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-colors duration-200 disabled:cursor-wait sm:w-[108px] sm:px-3.5 ${
         isBusy
-          ? "bg-accent text-white shadow-[0_3px_12px_rgba(0,113,227,0.38)]"
+          ? "bg-accent text-white"
           : justUpdated
-            ? "bg-emerald-600 text-white shadow-[0_3px_12px_rgba(5,150,105,0.35)]"
-            : "liquid-pill text-ink hover:bg-white"
+            ? "bg-emerald-600 text-white"
+            : "liquid-pill text-ink"
       }`}
     >
       <span className="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center">

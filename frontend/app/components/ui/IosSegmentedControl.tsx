@@ -100,11 +100,11 @@ export function IosSegmentedControl<T extends string>({
             onClick={() => setMenuOpen((prev) => !prev)}
             aria-expanded={menuOpen}
             aria-haspopup="menu"
-            className="liquid-pill flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left transition-shadow hover:bg-white"
+            className="liquid-pill flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left"
           >
             <span className="flex min-w-0 items-center gap-2.5">
               {activeItem.icon && (
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-accent text-white shadow-[0_3px_10px_rgba(0,113,227,0.3)]">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent text-white">
                   {activeItem.icon}
                 </span>
               )}

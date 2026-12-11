@@ -58,19 +58,19 @@ const STATUS_META: Record<
     label: "Present",
     dot: "bg-emerald-500",
     badge: "bg-emerald-100 text-emerald-900",
-    activeBtn: "bg-emerald-600 text-white shadow-[0_4px_12px_rgba(5,150,105,0.3)]",
+    activeBtn: "bg-emerald-600 text-white",
   },
   "half-day": {
     label: "Half-Day",
     dot: "bg-amber-500",
     badge: "bg-amber-100 text-amber-900",
-    activeBtn: "bg-amber-500 text-white shadow-[0_4px_12px_rgba(245,158,11,0.3)]",
+    activeBtn: "bg-amber-500 text-white",
   },
   absent: {
     label: "Absent",
     dot: "bg-red-500",
     badge: "bg-red-100 text-red-900",
-    activeBtn: "bg-red-600 text-white shadow-[0_4px_12px_rgba(220,38,38,0.3)]",
+    activeBtn: "bg-red-600 text-white",
   },
 };
 
@@ -327,8 +327,8 @@ export function DoctorCalendarPanel({
               }}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                 isViewingCurrentMonth
-                  ? "liquid-pill text-ink hover:bg-white"
-                  : "bg-accent text-white shadow-[0_3px_10px_rgba(0,113,227,0.35)]"
+                  ? "liquid-pill text-ink"
+                  : "bg-accent text-white"
               }`}
             >
               {isViewingCurrentMonth ? "Today" : "Jump to Today"}
@@ -374,7 +374,7 @@ export function DoctorCalendarPanel({
                   onClick={() => openDatePopup(iso)}
                   className={`group relative flex h-14 flex-col items-center justify-between rounded-2xl px-1 py-1.5 text-center transition-transform duration-150 ease-out hover:-translate-y-0.5 sm:h-24 sm:items-stretch sm:p-2.5 sm:text-left md:h-28 md:p-3 ${
                     isOpen
-                      ? "bg-accent text-white shadow-[0_10px_24px_rgba(0,113,227,0.35)]"
+                      ? "bg-accent text-white"
                       : isPast
                         ? "calendar-past-tile bg-black/[0.03] text-ink-soft ring-1 ring-black/[0.07] hover:bg-black/[0.05]"
                         : dayStatus === "absent"
@@ -521,8 +521,8 @@ export function DoctorCalendarPanel({
                   onClick={() => setSelectedDoctorId(doc.id)}
                   className={`inline-flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-left text-xs transition sm:justify-start sm:py-2 ${
                     isSelected
-                      ? "bg-accent text-white shadow-[0_4px_14px_rgba(0,113,227,0.35)]"
-                      : "liquid-pill text-ink hover:bg-white"
+                      ? "bg-accent text-white"
+                      : "liquid-pill text-ink"
                   }`}
                 >
                   <div>
@@ -604,7 +604,7 @@ export function DoctorCalendarPanel({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="ios-sheet-in flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-[0_32px_90px_rgba(15,23,42,0.28)]"
+              className="ios-sheet-in flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-black/[0.08] bg-white shadow-2xl"
             >
               <div className="flex items-start justify-between gap-3 border-b border-black/[0.06] bg-gradient-to-b from-white to-slate-50/70 px-5 py-4">
                 <div>

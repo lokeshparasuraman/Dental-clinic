@@ -367,7 +367,7 @@ export function PatientReportsSection({
                   exit={{ opacity: 0, scale: 0.95, y: 12 }}
                   transition={{ type: "spring", stiffness: 380, damping: 32 }}
                   onClick={(e) => e.stopPropagation()}
-                  className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-[0_32px_90px_rgba(15,23,42,0.35)]"
+                  className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-black/[0.08] bg-white shadow-2xl"
                 >
               <div className="flex items-center justify-between gap-3 border-b border-black/[0.06] px-5 py-3.5">
                 <div className="min-w-0">

@@ -26,9 +26,9 @@ html[data-theme="dark"] {
   color-scheme: dark;
   --bg: #000000;
   --ink: #f5f5f7;
-  --ink-soft: #b6b6c2;
-  --accent: #2997ff;
-  --dark-bg: #07070a;
+  --ink-soft: #98989d;
+  --accent: #0a84ff;
+  --dark-bg: #000000;
 }
 
 /* Clean keyboard focus ring for buttons/links only — inputs & textareas use their own single soft ring */
@@ -248,46 +248,56 @@ h4 {
   letter-spacing: -0.015em;
 }
 
+/* Authentic Apple HIG surface hierarchy — calm, architectural, hairline borders */
 .liquid-glass {
   background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.03),
-    0 8px 24px -16px rgba(0, 0, 0, 0.08);
+  border: 1px solid rgba(0, 0, 0, 0.055);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 
 .liquid-pill {
-  background: rgba(255, 255, 255, 0.96);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 2px 10px -3px rgba(0, 0, 0, 0.1);
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.09);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.liquid-pill:hover {
+  background: #f5f5f7;
+  border-color: rgba(0, 0, 0, 0.13);
 }
 
 .liquid-dark {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .liquid-btn {
-  background: var(--accent);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  background: #0071e3;
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
 }
 
 .liquid-btn:hover {
-  filter: brightness(1.06);
+  background: #0077ed;
 }
 
-/* Crisp elevated surface for floating menus & popovers — zero mobile blur lag */
+.liquid-btn:active {
+  background: #0068d1;
+}
+
+/* Crisp elevated Apple popover / sheet surface */
 .ios-popover {
-  background: rgba(255, 255, 255, 0.98);
+  background: #ffffff;
   border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.18);
+  box-shadow:
+    0 12px 32px -8px rgba(0, 0, 0, 0.14),
+    0 2px 6px rgba(0, 0, 0, 0.04);
 }
 
 @media (min-width: 768px) {
   .ios-popover {
-    background: rgba(255, 255, 255, 0.94);
-    backdrop-filter: blur(14px) saturate(140%);
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
   }
 }
 
@@ -306,125 +316,133 @@ h4 {
   }
 }
 
-/* Apple iOS tonal form field (clean fill, whisper-soft border, crisp focus ring) */
+/* Apple iOS tonal form field (systemGray6 fill, hairline border, crisp focus ring) */
 .ios-input {
-  background: #f5f5f7;
-  border: 1px solid rgba(0, 0, 0, 0.06);
+  background: #f2f2f7;
+  border: 1px solid rgba(0, 0, 0, 0.05);
   transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
 .ios-input:hover {
-  background: #efeff2;
-  border-color: rgba(0, 0, 0, 0.1);
+  background: #eaeaf0;
+  border-color: rgba(0, 0, 0, 0.09);
 }
 
 .ios-input:focus {
   background: #ffffff;
-  border-color: rgba(0, 113, 227, 0.55);
+  border-color: #0071e3;
   box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.14);
 }
 
-/* Authentic Apple UISegmentedControl active thumb (elevated neutral, zero neon glow) */
+/* Authentic Apple UISegmentedControl active thumb */
 .ios-segment-thumb {
   background: #ffffff;
   box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.1),
-    0 0.5px 1px rgba(0, 0, 0, 0.06);
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 0.5px 1px rgba(0, 0, 0, 0.05);
 }
 
 /* ============================================================================
- * Apple OLED Liquid Glass Dark Mode Surfaces & High-Contrast Legibility Layer
- * Scoped strictly to `html[data-theme="dark"]` (activated by Dark or Device Default).
- * Distinct multi-tier surfaces on pure `#000000` OLED canvas so menus, cards,
- * inputs, and nested panels never blend into the same color palette.
+ * Authentic Apple OLED Dark Mode (pure neutral graphite: #000 / #1c1c1e / #2c2c2e)
+ * Hairline borders, zero neon glow, zero blue-purple AI tint.
  * ============================================================================ */
 html[data-theme="dark"] .liquid-glass {
-  background: #121217;
-  border-color: rgba(255, 255, 255, 0.14);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 10px 30px -10px rgba(0, 0, 0, 0.9);
+  background: #1c1c1e;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 
 html[data-theme="dark"] .liquid-pill {
-  background: rgba(28, 28, 36, 0.94);
-  border-color: rgba(255, 255, 255, 0.2);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 6px 18px -6px rgba(0, 0, 0, 0.8);
+  background: #2c2c2e;
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: none;
+}
+
+html[data-theme="dark"] .liquid-pill:hover {
+  background: #3a3a3c;
+  border-color: rgba(255, 255, 255, 0.13);
+}
+
+html[data-theme="dark"] .liquid-btn {
+  background: #0a84ff;
+  box-shadow: none;
+}
+
+html[data-theme="dark"] .liquid-btn:hover {
+  background: #1c8fff;
+}
+
+html[data-theme="dark"] .liquid-btn:active {
+  background: #0070e0;
 }
 
 html[data-theme="dark"] .liquid-dark {
-  background: rgba(255, 255, 255, 0.075);
-  border-color: rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: none;
 }
 
 html[data-theme="dark"] .ios-popover {
-  background: rgba(22, 22, 30, 0.97);
-  border-color: rgba(255, 255, 255, 0.22);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 24px 56px -12px rgba(0, 0, 0, 0.95);
+  background: #1c1c1e;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.78);
 }
 
 @media (min-width: 768px) {
   html[data-theme="dark"] .ios-popover {
-    background: rgba(24, 24, 32, 0.92);
-    backdrop-filter: blur(16px) saturate(160%);
-    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    background: rgba(28, 28, 30, 0.94);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
   }
 }
 
 html[data-theme="dark"] .ios-input {
-  background: #1c1c24;
-  border-color: rgba(255, 255, 255, 0.16);
+  background: #2c2c2e;
+  border-color: rgba(255, 255, 255, 0.07);
   color: var(--ink);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow: none;
 }
 
 html[data-theme="dark"] .ios-input::placeholder {
-  color: rgba(182, 182, 194, 0.72);
+  color: rgba(152, 152, 157, 0.8);
 }
 
 html[data-theme="dark"] .ios-input:hover {
-  background: #23232e;
-  border-color: rgba(255, 255, 255, 0.25);
+  background: #323236;
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
 html[data-theme="dark"] .ios-input:focus {
-  background: #22222c;
-  border-color: rgba(41, 151, 255, 0.8);
-  box-shadow: 0 0 0 3px rgba(41, 151, 255, 0.25);
+  background: #1c1c1e;
+  border-color: #0a84ff;
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.22);
 }
 
 html[data-theme="dark"] .border-ink {
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 html[data-theme="dark"] .ios-segment-thumb {
-  background: #343442;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 2px 6px rgba(0, 0, 0, 0.45);
+  background: #3a3a3c;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 /* Keep Patient ID & dark badge surfaces crisp instead of inverting white-on-white */
 html[data-theme="dark"] .bg-ink {
-  background-color: #2f2f3b;
+  background-color: #3a3a3c;
   color: #f5f5f7;
 }
 
-/* Sticky portal headers: distinct smoked-glass backdrop above scrolling cards (desktop) */
+/* Sticky portal headers: clean smoked surface above scrolling cards (desktop) */
 html[data-theme="dark"] header .bg-white\/85.backdrop-blur-xl,
 html[data-theme="dark"] footer.bg-white\/60.backdrop-blur-xl {
-  background-color: rgba(12, 12, 16, 0.88);
-  backdrop-filter: blur(12px) saturate(140%);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  background-color: rgba(0, 0, 0, 0.84);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
 }
 
-/* Elevated tier-2 nested surfaces inside cards (all opacity variants covered) */
+/* Elevated tier-2 nested surfaces inside cards (pure Apple graphite) */
 html[data-theme="dark"] .bg-white,
 html[data-theme="dark"] .bg-white\/95,
 html[data-theme="dark"] .bg-white\/90,
@@ -433,18 +451,18 @@ html[data-theme="dark"] .bg-white\/80,
 html[data-theme="dark"] .bg-white\/75,
 html[data-theme="dark"] .bg-white\/70,
 html[data-theme="dark"] .bg-white\/60 {
-  background-color: rgba(26, 26, 33, 0.92);
+  background-color: #242426;
 }
 
 html[data-theme="dark"] [class*="bg-zinc-50"]:not([class*="bg-zinc-500"]),
 html[data-theme="dark"] [class*="bg-slate-50"]:not([class*="bg-slate-500"]),
 html[data-theme="dark"] [class*="bg-zinc-100"],
 html[data-theme="dark"] [class*="bg-slate-100"] {
-  background-color: rgba(32, 32, 41, 0.92);
+  background-color: #2c2c2e;
 }
 
 html[data-theme="dark"] [class*="bg-zinc-200"] {
-  background-color: rgba(161, 161, 170, 0.26);
+  background-color: rgba(152, 152, 157, 0.22);
 }
 
 html[data-theme="dark"] .bg-black\/\[0\.03\],
@@ -456,12 +474,12 @@ html[data-theme="dark"] .bg-black\/\[0\.06\],
 html[data-theme="dark"] .bg-black\/\[0\.09\],
 html[data-theme="dark"] .bg-black\/\[0\.1\],
 html[data-theme="dark"] .bg-black\/\[0\.12\] {
-  background-color: rgba(255, 255, 255, 0.095);
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
 html[data-theme="dark"] .bg-black\/15,
 html[data-theme="dark"] .bg-black\/20 {
-  background-color: rgba(255, 255, 255, 0.24);
+  background-color: rgba(255, 255, 255, 0.2);
 }
 
 html[data-theme="dark"] [class*="border-black/"],
@@ -469,18 +487,18 @@ html[data-theme="dark"] .border-zinc-200,
 html[data-theme="dark"] .border-zinc-300,
 html[data-theme="dark"] .border-zinc-400,
 html[data-theme="dark"] .border-white\/80 {
-  border-color: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.09);
 }
 
 html[data-theme="dark"] [class*="divide-black/"] > :not([hidden]) ~ :not([hidden]),
 html[data-theme="dark"] .divide-zinc-100 > :not([hidden]) ~ :not([hidden]),
 html[data-theme="dark"] .divide-zinc-200 > :not([hidden]) ~ :not([hidden]) {
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.08);
 }
 
 html[data-theme="dark"] [class*="ring-black/"],
 html[data-theme="dark"] .ring-white\/80 {
-  --tw-ring-color: rgba(255, 255, 255, 0.16);
+  --tw-ring-color: rgba(255, 255, 255, 0.1);
 }
 
 html[data-theme="dark"] .from-white,

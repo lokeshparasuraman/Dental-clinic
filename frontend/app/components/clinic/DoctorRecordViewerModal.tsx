@@ -105,7 +105,7 @@ export function DoctorRecordViewerModal({
             exit={{ opacity: 0, scale: 0.96, y: 14 }}
             transition={{ type: "spring", stiffness: 380, damping: 32, mass: 0.9 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-[0_32px_90px_rgba(15,23,42,0.28)] sm:max-h-[88dvh] sm:rounded-[28px]"
+            className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-black/[0.08] bg-white shadow-2xl sm:max-h-[88dvh] sm:rounded-[28px]"
           >
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-3 border-b border-black/[0.06] bg-gradient-to-b from-white to-slate-50/70 px-4 py-3.5 sm:px-6 sm:py-4">

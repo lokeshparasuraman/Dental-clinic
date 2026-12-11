@@ -1222,8 +1222,8 @@ export function ClinicDashboard() {
                       key={appt.id}
                       className={`liquid-glass rounded-3xl p-4 transition-all duration-200 sm:p-5 ${
                         isExpanded
-                          ? "ring-2 ring-accent/30 shadow-[0_18px_42px_-16px_rgba(0,113,227,0.18)]"
-                          : "hover:shadow-[0_14px_34px_-12px_rgba(15,23,42,0.12)]"
+                          ? "ring-1 ring-accent/40 shadow-sm"
+                          : "hover:border-black/[0.12]"
                       }`}
                     >
                       {/* Compact Patient Row (Click Anywhere on Bar OR Directly on Arrow) */}
