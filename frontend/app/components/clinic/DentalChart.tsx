@@ -443,7 +443,7 @@ export function DentalChart({ value, onChange }: DentalChartProps) {
                 <motion.span
                   layoutId="dental-chart-brush"
                   transition={{ type: "spring", stiffness: 520, damping: 36 }}
-                  className="absolute inset-0 rounded-full bg-white shadow-[0_2px_8px_rgba(15,23,42,0.12)]"
+                  className="ios-segment-thumb absolute inset-0 rounded-full"
                 />
               )}
               <span className="relative z-10 flex items-center gap-1.5">

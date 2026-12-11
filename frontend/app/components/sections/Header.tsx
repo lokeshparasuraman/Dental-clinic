@@ -57,7 +57,7 @@ export default function Header() {
         <div
           aria-hidden="true"
           onClick={() => setMenuOpen(false)}
-          className="fixed inset-0 z-40 bg-black/25 backdrop-blur-md lg:hidden"
+          className="fixed inset-0 z-40 bg-black/35 backdrop-blur-md dark:bg-black/60 lg:hidden"
         />
       )}
 

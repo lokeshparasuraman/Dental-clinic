@@ -48,13 +48,23 @@ Verify backend health at `http://localhost:4000/health`.
 
 ---
 
-## Environment Variables (`frontend/.env.local`)
+## Production Environment Variables
+
+### Frontend (`frontend/` on Vercel — see `frontend/.env.example`)
 
 ```env
-OFFLINE_SERVER_URL=http://localhost:4000
+# Render C# .NET 8 Backend
+OFFLINE_SERVER_URL=https://your-dental-backend.onrender.com
 OFFLINE_SERVER_APPOINTMENTS_PATH=/api/appointments
 OFFLINE_SERVER_PATIENTS_PATH=/api/patients
-OFFLINE_SERVER_API_KEY=
+OFFLINE_SERVER_API_KEY=your-shared-api-key
+BACKEND_REQUEST_TIMEOUT_MS=15000
+
+# Portal Session Signing & Passcodes (/reception, /doctor, /pharmacy)
+PORTAL_AUTH_SECRET=your-random-32-char-secret
+RECEPTION_PORTAL_PASSWORD=your-reception-passcode
+DOCTOR_PORTAL_PASSWORD=your-doctor-passcode
+PHARMACY_PORTAL_PASSWORD=your-pharmacy-passcode
 
 # Optional: Meta WhatsApp Cloud API
 WHATSAPP_CLOUD_API_KEY=
@@ -66,11 +76,19 @@ CALENDLY_API_TOKEN=
 CALENDLY_EVENT_TYPE_URI=
 ```
 
-*(Set `API_KEY` on the backend environment to match `OFFLINE_SERVER_API_KEY` in production.)*
+### Backend (`backend/` on Render — see `backend/.env.example`)
+
+```env
+PORT=4000
+CLINIC_DB_PATH=/data/clinic.db
+API_KEY=your-shared-api-key
+```
+
+*(Set `API_KEY` on Render to match `OFFLINE_SERVER_API_KEY` on Vercel.)*
 
 ---
 
 ## Deployment
 
-1. **Backend (`backend/`)** — Deploy on **Render**, **Railway**, or **Azure** using Docker (`Root Directory: backend`, uses `backend/Dockerfile`). Attach a persistent volume and set `CLINIC_DB_PATH=/data/clinic.db` and `API_KEY`.
-2. **Frontend (`frontend/`)** — Deploy on **Vercel** (`Root Directory: frontend`), set `OFFLINE_SERVER_URL` to your live backend URL, and add your production environment variables.
+1. **Backend (`backend/`)** — Deploy on **Render** using Docker (`Root Directory: backend`, uses `backend/Dockerfile`). Attach a persistent disk at `/data` and set `CLINIC_DB_PATH=/data/clinic.db` and `API_KEY`.
+2. **Frontend (`frontend/`)** — Deploy on **Vercel** (`Root Directory: frontend`), set `OFFLINE_SERVER_URL` to your live Render URL, set `OFFLINE_SERVER_API_KEY`, `PORTAL_AUTH_SECRET`, and the three portal password variables (`RECEPTION_PORTAL_PASSWORD`, `DOCTOR_PORTAL_PASSWORD`, `PHARMACY_PORTAL_PASSWORD`).

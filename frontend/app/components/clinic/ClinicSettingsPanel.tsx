@@ -329,8 +329,9 @@ export function ClinicSettingsPanel({
           Change Reception Password
         </h2>
         <p className="mt-0.5 text-xs text-ink-soft">
-          Stored securely in <code>data/auth.json</code> using salted <code>scrypt</code> hashing
-          (never saved in plaintext).
+          Uses salted <code>scrypt</code> hashing. In Vercel deployments, set{" "}
+          <code>RECEPTION_PORTAL_PASSWORD</code>, <code>DOCTOR_PORTAL_PASSWORD</code>, and{" "}
+          <code>PHARMACY_PORTAL_PASSWORD</code> in Environment Variables.
         </p>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2">

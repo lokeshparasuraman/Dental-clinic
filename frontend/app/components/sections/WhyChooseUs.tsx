@@ -82,7 +82,7 @@ export default function WhyChooseUs() {
           </div>
           <SectionLink
             href="/#appointment"
-            className="w-full shrink-0 rounded-full bg-white px-5 py-2.5 text-center text-sm font-medium text-ink transition hover:bg-white/90 sm:w-auto"
+            className="w-full shrink-0 rounded-full bg-[#ffffff] px-5 py-2.5 text-center text-sm font-medium text-[#1d1d1f] transition hover:bg-white/90 sm:w-auto"
           >
             Schedule first visit
           </SectionLink>

@@ -137,7 +137,7 @@ export function IosSelect({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.14 }}
             onClick={() => setOpen(false)}
-            className="fixed inset-0 z-40 bg-black/25 backdrop-blur-md"
+            className="fixed inset-0 z-40 bg-black/35 backdrop-blur-md dark:bg-black/60"
           />
         )}
       </AnimatePresence>

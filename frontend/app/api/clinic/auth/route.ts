@@ -17,6 +17,8 @@ import {
   type PortalScope,
 } from "@/app/lib/clinicAuth";
 
+export const dynamic = "force-dynamic";
+
 function parseScope(raw: string | null | undefined): PortalScope {
   if (raw === "doctor") return "doctor";
   if (raw === "pharmacy") return "pharmacy";
@@ -24,11 +26,11 @@ function parseScope(raw: string | null | undefined): PortalScope {
 }
 
 function isSecureRequest(request: Request): boolean {
-  return (
-    process.env.NODE_ENV === "production" ||
-    request.url.startsWith("https://") ||
-    request.headers.get("x-forwarded-proto") === "https"
-  );
+  const forwardedProto = request.headers.get("x-forwarded-proto");
+  if (forwardedProto) {
+    return forwardedProto.split(",")[0].trim() === "https";
+  }
+  return request.url.startsWith("https://");
 }
 
 async function isScopeAuthenticated(scope: PortalScope): Promise<boolean> {
@@ -41,7 +43,10 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const scope = parseScope(searchParams.get("scope"));
   const authenticated = await isScopeAuthenticated(scope);
-  return NextResponse.json({ authenticated, scope });
+  return NextResponse.json(
+    { authenticated, scope },
+    { headers: { "Cache-Control": "no-store, max-age=0" } }
+  );
 }
 
 export async function POST(request: Request) {
@@ -124,6 +129,12 @@ export async function DELETE(request: Request) {
   const { searchParams } = new URL(request.url);
   const scope = parseScope(searchParams.get("scope"));
   const response = NextResponse.json({ ok: true, authenticated: false, scope });
-  response.cookies.delete(getCookieName(scope));
+  response.cookies.set(getCookieName(scope), "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isSecureRequest(request),
+    path: "/",
+    maxAge: 0,
+  });
   return response;
 }

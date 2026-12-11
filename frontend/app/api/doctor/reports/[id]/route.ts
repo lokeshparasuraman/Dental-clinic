@@ -20,10 +20,10 @@ import {
   type PatientReportAttachment,
   type ReportCategory,
 } from "@/app/lib/appointmentsStore";
+import { getReportsDirCandidates, isReadOnlyFsError } from "@/app/lib/serverStorage";
 
 export const dynamic = "force-dynamic";
 
-const REPORTS_ROOT = path.join(process.cwd(), "data", "reports");
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
 const ALLOWED_MIME: Record<string, string> = {
@@ -69,29 +69,33 @@ export async function GET(
     return NextResponse.json({ error: "Report not found." }, { status: 404 });
   }
 
-  const caseDir = path.join(REPORTS_ROOT, sanitizeSegment(appt.id));
-  const filePath = path.join(caseDir, path.basename(report.storedName));
+  const dirCandidates = getReportsDirCandidates(sanitizeSegment(appt.id));
+  const storedFile = path.basename(report.storedName);
 
-  try {
-    const buffer = await fs.readFile(filePath);
-    const disposition = download
-      ? `attachment; filename="${sanitizeSegment(report.fileName)}"`
-      : `inline; filename="${sanitizeSegment(report.fileName)}"`;
+  for (const caseDir of dirCandidates) {
+    try {
+      const buffer = await fs.readFile(path.join(caseDir, storedFile));
+      const disposition = download
+        ? `attachment; filename="${sanitizeSegment(report.fileName)}"`
+        : `inline; filename="${sanitizeSegment(report.fileName)}"`;
 
-    return new NextResponse(buffer, {
-      status: 200,
-      headers: {
-        "Content-Type": report.mimeType || "application/octet-stream",
-        "Content-Disposition": disposition,
-        "Cache-Control": "private, no-store",
-      },
-    });
-  } catch {
-    return NextResponse.json(
-      { error: "Report file could not be read from storage." },
-      { status: 404 }
-    );
+      return new NextResponse(buffer, {
+        status: 200,
+        headers: {
+          "Content-Type": report.mimeType || "application/octet-stream",
+          "Content-Disposition": disposition,
+          "Cache-Control": "private, no-store",
+        },
+      });
+    } catch {
+      // Try next candidate dir
+    }
   }
+
+  return NextResponse.json(
+    { error: "Report file could not be read from storage." },
+    { status: 404 }
+  );
 }
 
 export async function POST(
@@ -149,11 +153,26 @@ export async function POST(
 
     const reportId = `rep-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const storedName = `${reportId}${ext}`;
-    const caseDir = path.join(REPORTS_ROOT, sanitizeSegment(appt.id));
-    await fs.mkdir(caseDir, { recursive: true });
-
     const arrayBuffer = await file.arrayBuffer();
-    await fs.writeFile(path.join(caseDir, storedName), Buffer.from(arrayBuffer));
+    const fileBuf = Buffer.from(arrayBuffer);
+    const dirCandidates = getReportsDirCandidates(sanitizeSegment(appt.id));
+    let written = false;
+    for (const caseDir of dirCandidates) {
+      try {
+        await fs.mkdir(caseDir, { recursive: true });
+        await fs.writeFile(path.join(caseDir, storedName), fileBuf);
+        written = true;
+        break;
+      } catch (err) {
+        if (!isReadOnlyFsError(err)) throw err;
+      }
+    }
+    if (!written) {
+      return NextResponse.json(
+        { error: "Report storage is unavailable in this environment." },
+        { status: 500 }
+      );
+    }
 
     const attachment: PatientReportAttachment = {
       id: reportId,
@@ -215,12 +234,10 @@ export async function DELETE(
     return NextResponse.json({ error: "Report not found." }, { status: 404 });
   }
 
-  const filePath = path.join(
-    REPORTS_ROOT,
-    sanitizeSegment(appt.id),
-    path.basename(target.storedName)
-  );
-  await fs.unlink(filePath).catch(() => {});
+  const storedFile = path.basename(target.storedName);
+  for (const caseDir of getReportsDirCandidates(sanitizeSegment(appt.id))) {
+    await fs.unlink(path.join(caseDir, storedFile)).catch(() => {});
+  }
 
   const nextReports = existing.filter((r) => r.id !== reportId);
   const result = await updateAppointment(id, {

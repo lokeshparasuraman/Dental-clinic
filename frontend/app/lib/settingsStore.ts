@@ -4,10 +4,9 @@
  * chairs/rooms, DCI registration, GSTIN, and treatment fees from `/clinic`
  * without editing source code.
  */
-import { promises as fs } from "fs";
-import path from "path";
 import { CLINIC } from "./site";
 import { DENTAL_SERVICES } from "./services";
+import { readDataJson, writeDataJson } from "./serverStorage";
 
 export interface DoctorProfile {
   id: string;
@@ -58,8 +57,7 @@ export interface ClinicSettings {
   updatedAt: string;
 }
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
+const SETTINGS_FILE_NAME = "settings.json";
 
 export function getDefaultSettings(): ClinicSettings {
   const defaultPrices: Record<string, number> = {};
@@ -107,28 +105,23 @@ export function getDefaultSettings(): ClinicSettings {
 
 export async function readClinicSettings(): Promise<ClinicSettings> {
   const defaults = getDefaultSettings();
-  try {
-    const raw = await fs.readFile(SETTINGS_FILE, "utf8");
-    const parsed = JSON.parse(raw) as Partial<ClinicSettings>;
-    return {
-      ...defaults,
-      ...parsed,
-      doctors:
-        Array.isArray(parsed.doctors) && parsed.doctors.length > 0
-          ? parsed.doctors
-          : defaults.doctors,
-      chairs:
-        Array.isArray(parsed.chairs) && parsed.chairs.length > 0
-          ? parsed.chairs
-          : defaults.chairs,
-      servicePriceOverrides: {
-        ...defaults.servicePriceOverrides,
-        ...(parsed.servicePriceOverrides ?? {}),
-      },
-    };
-  } catch {
-    return defaults;
-  }
+  const parsed = await readDataJson<Partial<ClinicSettings>>(SETTINGS_FILE_NAME, {});
+  return {
+    ...defaults,
+    ...parsed,
+    doctors:
+      Array.isArray(parsed.doctors) && parsed.doctors.length > 0
+        ? parsed.doctors
+        : defaults.doctors,
+    chairs:
+      Array.isArray(parsed.chairs) && parsed.chairs.length > 0
+        ? parsed.chairs
+        : defaults.chairs,
+    servicePriceOverrides: {
+      ...defaults.servicePriceOverrides,
+      ...(parsed.servicePriceOverrides ?? {}),
+    },
+  };
 }
 
 export async function writeClinicSettings(
@@ -147,7 +140,6 @@ export async function writeClinicSettings(
     updatedAt: new Date().toISOString(),
   };
 
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(SETTINGS_FILE, JSON.stringify(next, null, 2), "utf8");
+  await writeDataJson(SETTINGS_FILE_NAME, next, { ignoreReadOnly: true });
   return next;
 }

@@ -98,7 +98,7 @@ export default function Services() {
                     <motion.span
                       layoutId="treatment-tab"
                       transition={{ type: "spring", stiffness: 520, damping: 38, mass: 0.8 }}
-                      className="absolute inset-0 rounded-full bg-white shadow-sm"
+                      className="ios-segment-thumb absolute inset-0 rounded-full"
                     />
                   )}
                   <span className="relative z-10">{tab.label}</span>

@@ -650,7 +650,7 @@ export function ClinicDashboard() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter passcode"
-                  className="w-full rounded-2xl border border-black/10 bg-white/80 py-3 pr-4 pl-10 text-sm text-ink outline-none focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/12"
+                  className="ios-input w-full rounded-2xl py-3 pr-4 pl-10 text-sm text-ink outline-none"
                 />
               </div>
             </label>
@@ -1118,7 +1118,7 @@ export function ClinicDashboard() {
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Search Patient ID (PT-0001), name, phone, diagnosis..."
-                    className="w-full rounded-full border border-black/10 bg-white/80 py-2.5 pr-4 pl-10 text-xs text-ink outline-none focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/10"
+                    className="ios-input w-full rounded-full py-2.5 pr-4 pl-10 text-xs text-ink outline-none"
                   />
                 </div>
 

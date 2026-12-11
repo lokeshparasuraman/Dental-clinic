@@ -81,7 +81,7 @@ export function IosSegmentedControl<T extends string>({
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.16 }}
                 onClick={() => setMenuOpen(false)}
-                className="fixed inset-0 z-40 bg-black/25 backdrop-blur-md md:hidden"
+                className="fixed inset-0 z-40 bg-black/35 backdrop-blur-md dark:bg-black/60 md:hidden"
               />
             )}
           </AnimatePresence>

@@ -9,11 +9,10 @@
  *   appointments are safely persisted locally in `data/appointments.json` so no
  *   patient bookings are ever lost.
  */
-import { promises as fs } from "fs";
-import path from "path";
 import type { AppointmentPayload } from "./automation";
 import { resolveOrCreatePatient } from "./patientsStore";
 import type { PharmacySaleItem } from "./pharmacyCatalog";
+import { getBackendConfig, readDataJson, writeDataJson } from "./serverStorage";
 
 export type AppointmentStatus =
   | "pending"
@@ -217,49 +216,22 @@ export interface StoreMeta {
   offlineServerUrl?: string;
 }
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DATA_FILE = path.join(DATA_DIR, "appointments.json");
+const APPOINTMENTS_FILE_NAME = "appointments.json";
 
 function getOfflineConfig() {
-  const baseUrl = (process.env.OFFLINE_SERVER_URL || "").trim().replace(/\/+$/, "");
-  const endpointPath = (process.env.OFFLINE_SERVER_APPOINTMENTS_PATH || "/api/appointments")
-    .trim()
-    .replace(/^([^/])/, "/$1");
-  const apiKey = (process.env.OFFLINE_SERVER_API_KEY || "").trim();
-
-  return {
-    configured: Boolean(baseUrl),
-    baseUrl,
-    fullUrl: baseUrl ? `${baseUrl}${endpointPath}` : "",
-    apiKey,
-  };
-}
-
-function buildOfflineHeaders(apiKey: string): Record<string, string> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    Accept: "application/json",
-  };
-  if (apiKey) {
-    headers["Authorization"] = `Bearer ${apiKey}`;
-    headers["X-API-Key"] = apiKey;
-  }
-  return headers;
+  return getBackendConfig(
+    "/api/appointments",
+    "OFFLINE_SERVER_APPOINTMENTS_PATH"
+  );
 }
 
 async function readLocalAppointments(): Promise<StoredAppointment[]> {
-  try {
-    const raw = await fs.readFile(DATA_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as StoredAppointment[]) : [];
-  } catch {
-    return [];
-  }
+  const parsed = await readDataJson<unknown>(APPOINTMENTS_FILE_NAME, []);
+  return Array.isArray(parsed) ? (parsed as StoredAppointment[]) : [];
 }
 
 async function writeLocalAppointments(items: StoredAppointment[]): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(DATA_FILE, JSON.stringify(items, null, 2), "utf8");
+  await writeDataJson(APPOINTMENTS_FILE_NAME, items, { ignoreReadOnly: true });
 }
 
 function normalizeRemoteList(data: unknown): StoredAppointment[] | null {
@@ -283,9 +255,9 @@ export async function listAppointments(): Promise<{
     try {
       const res = await fetch(cfg.fullUrl, {
         method: "GET",
-        headers: buildOfflineHeaders(cfg.apiKey),
+        headers: cfg.headers,
         cache: "no-store",
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(cfg.timeoutMs),
       });
 
       if (res.ok) {
@@ -397,9 +369,9 @@ export async function createAppointment(
     try {
       const res = await fetch(cfg.fullUrl, {
         method: "POST",
-        headers: buildOfflineHeaders(cfg.apiKey),
+        headers: cfg.headers,
         body: JSON.stringify(record),
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(cfg.timeoutMs),
       });
       if (res.ok) {
         const json = (await res.json().catch(() => null)) as
@@ -437,9 +409,9 @@ export async function updateAppointment(
     try {
       const res = await fetch(`${cfg.fullUrl}/${encodeURIComponent(id)}`, {
         method: "PATCH",
-        headers: buildOfflineHeaders(cfg.apiKey),
+        headers: cfg.headers,
         body: JSON.stringify({ ...patch, updatedAt: now }),
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(cfg.timeoutMs),
       });
       if (res.ok) {
         synced = true;

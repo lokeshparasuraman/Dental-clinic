@@ -168,7 +168,7 @@ export async function sendWhatsAppText(
       configured: false,
       to,
       error:
-        "WHATSAPP_CLOUD_API_KEY and WHATSAPP_PHONE_NUMBER_ID are not set in frontend/.env.local.",
+        "WHATSAPP_CLOUD_API_KEY and WHATSAPP_PHONE_NUMBER_ID are not configured in environment variables.",
       fallbackWaUrl,
     };
   }

@@ -5,9 +5,8 @@
  * when `OFFLINE_SERVER_URL` is configured, with automatic JSON fallback
  * (`data/doctor-availability.json`).
  */
-import { promises as fs } from "fs";
-import path from "path";
 import type { DoctorAvailabilityEntry } from "./availabilityUtils";
+import { getBackendConfig, readDataJson, writeDataJson } from "./serverStorage";
 
 export {
   getNextAvailableDates,
@@ -18,40 +17,25 @@ export {
   type RecommendedDateOption,
 } from "./availabilityUtils";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const AVAILABILITY_FILE = path.join(DATA_DIR, "doctor-availability.json");
+const AVAILABILITY_FILE_NAME = "doctor-availability.json";
 
 function getOfflineAvailabilityConfig() {
-  const baseUrl = (process.env.OFFLINE_SERVER_URL || "").trim().replace(/\/+$/, "");
-  const apiKey = (process.env.OFFLINE_SERVER_API_KEY || "").trim();
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    Accept: "application/json",
-  };
-  if (apiKey) {
-    headers["Authorization"] = `Bearer ${apiKey}`;
-    headers["X-API-Key"] = apiKey;
-  }
+  const cfg = getBackendConfig("/api/availability");
   return {
-    configured: Boolean(baseUrl),
-    baseUrl: baseUrl ? `${baseUrl}/api/availability` : "",
-    headers,
+    configured: cfg.configured,
+    baseUrl: cfg.fullUrl,
+    timeoutMs: cfg.timeoutMs,
+    headers: cfg.headers,
   };
 }
 
 async function readLocalAvailability(): Promise<DoctorAvailabilityEntry[]> {
-  try {
-    const raw = await fs.readFile(AVAILABILITY_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as DoctorAvailabilityEntry[]) : [];
-  } catch {
-    return [];
-  }
+  const parsed = await readDataJson<unknown>(AVAILABILITY_FILE_NAME, []);
+  return Array.isArray(parsed) ? (parsed as DoctorAvailabilityEntry[]) : [];
 }
 
 async function writeLocalAvailability(entries: DoctorAvailabilityEntry[]): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(AVAILABILITY_FILE, JSON.stringify(entries, null, 2), "utf8");
+  await writeDataJson(AVAILABILITY_FILE_NAME, entries, { ignoreReadOnly: true });
 }
 
 export async function listAvailabilityEntries(): Promise<DoctorAvailabilityEntry[]> {
@@ -62,7 +46,7 @@ export async function listAvailabilityEntries(): Promise<DoctorAvailabilityEntry
         method: "GET",
         headers: cfg.headers,
         cache: "no-store",
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(cfg.timeoutMs),
       });
       if (res.ok) {
         const json = (await res.json()) as { entries?: DoctorAvailabilityEntry[] };
@@ -93,7 +77,7 @@ export async function saveAvailabilityEntry(
         method: "PUT",
         headers: cfg.headers,
         body: JSON.stringify(entry),
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(cfg.timeoutMs),
       });
       if (res.ok) {
         const json = (await res.json()) as { entry?: DoctorAvailabilityEntry };
@@ -127,7 +111,7 @@ export async function removeAvailabilityEntry(date: string): Promise<void> {
       await fetch(`${cfg.baseUrl}/${encodeURIComponent(date)}`, {
         method: "DELETE",
         headers: cfg.headers,
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(cfg.timeoutMs),
       });
     } catch {
       // Ignore

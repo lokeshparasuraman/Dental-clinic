@@ -1,22 +1,79 @@
 # Dependencies
 node_modules/
+**/node_modules/
 .pnp
 .pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
 
-# Next.js build & cache
-frontend/.next/
-frontend/out/
-frontend/build/
-frontend/next-env.d.ts
+# Next.js, Vercel & Turborepo build / cache artifacts
+.next/
+**/.next/
+out/
+**/out/
+build/
+**/build/
+dist/
+**/dist/
+.vercel/
+**/.vercel/
+.turbo/
+**/.turbo/
+next-env.d.ts
+**/next-env.d.ts
 *.tsbuildinfo
+**/*.tsbuildinfo
+.eslintcache
+**/.eslintcache
+.stylelintcache
+coverage/
+.nyc_output/
 
-# Local secrets, certificates & databases
-.env*.local
-frontend/.env*.local
+# .NET / C# Backend build & cache artifacts
+backend/bin/
+backend/obj/
+**/bin/
+**/obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+PublishProfiles/
+
+# Environment secrets (keep .env.example templates tracked)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Local runtime data, certificates & SQLite databases
 frontend/data/
 frontend/certificates/
+backend/*.db*
 backend/clinic.db*
+*.sqlite
+*.sqlite3
 
-# Logs & OS files
+# Temp files, logs & OS / editor junk
+*.log
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-debug.log*
+tmp/
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
 .DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/

@@ -360,7 +360,7 @@ export function DoctorPatientsPanel({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search Patient ID (PT-0001), name, phone, blood group..."
-            className="w-full rounded-full border border-black/10 bg-white/80 py-2.5 pr-4 pl-10 text-xs text-ink outline-none focus:border-accent focus:bg-white"
+            className="ios-input w-full rounded-full py-2.5 pr-4 pl-10 text-xs text-ink outline-none"
           />
         </div>
 

@@ -5,17 +5,17 @@
  * - Doctor Portal    (`/doctor`)    -> cookie `doctor_portal_session`    (default: `doctor2026`)
  * - Pharmacy Portal  (`/pharmacy`)  -> cookie `pharmacy_portal_session`  (default: `pharmacy2026`)
  *
- * Security model:
- * - Passwords are NEVER stored in plaintext on disk. They are hashed with
- *   Node's built-in `crypto.scryptSync` (64-byte derived key + 16-byte random salt)
- *   and stored in `data/auth.json` as `scrypt$<saltHex>$<hashHex>`.
- * - Each portal uses its own HttpOnly HMAC-SHA256 cookie so all three portals
- *   can stay open side-by-side in the same browser without interfering.
+ * Deployment & Serverless Safety (Vercel + Render):
+ * - When `*_PORTAL_PASSWORD` / `*_PORTAL_PASSWORD_HASH` env vars are set (or when running on
+ *   a read-only serverless filesystem like Vercel), hashes and HMAC session tokens are derived
+ *   deterministically using `PORTAL_AUTH_SECRET` (or `AUTH_SECRET` / `OFFLINE_SERVER_API_KEY`)
+ *   so every serverless function instance verifies cookies identically without logging out.
+ * - On writable local/Docker hosts without env overrides, rotated passwords are persisted in
+ *   `data/auth.json` as `scrypt$<saltHex>$<hashHex>`.
  */
 import crypto from "crypto";
-import { promises as fs } from "fs";
-import path from "path";
 import { cookies } from "next/headers";
+import { readDataJson, writeDataJson } from "./serverStorage";
 
 export type PortalScope = "reception" | "doctor" | "pharmacy";
 
@@ -23,8 +23,7 @@ export const RECEPTION_COOKIE = "reception_portal_session";
 export const DOCTOR_COOKIE = "doctor_portal_session";
 export const PHARMACY_COOKIE = "pharmacy_portal_session";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const AUTH_FILE = path.join(DATA_DIR, "auth.json");
+const AUTH_FILE_NAME = "auth.json";
 
 interface AuthStoreData {
   receptionHash: string;
@@ -33,9 +32,37 @@ interface AuthStoreData {
   updatedAt: string;
 }
 
+function getAuthSecret(): string {
+  return (
+    process.env.PORTAL_AUTH_SECRET ||
+    process.env.AUTH_SECRET ||
+    process.env.OFFLINE_SERVER_API_KEY ||
+    process.env.BACKEND_API_KEY ||
+    "dental-clinic-dharmapuri-portal-key-v1"
+  ).trim();
+}
+
+function getDeterministicSalt(scope: PortalScope): string {
+  return crypto
+    .createHmac("sha256", getAuthSecret())
+    .update(`dental-portal-salt:${scope}:v1`)
+    .digest("hex")
+    .slice(0, 32);
+}
+
 /** Hashes a plaintext password using `scrypt` with a fresh 16-byte random salt. */
 export function hashPassword(plaintext: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(plaintext.trim(), salt, 64).toString("hex");
+  return `scrypt$${salt}$${derived}`;
+}
+
+/**
+ * Deterministic `scrypt` hash for stateless serverless deployments (Vercel),
+ * ensuring every lambda instance produces the exact same hash & session token.
+ */
+function hashPasswordDeterministic(scope: PortalScope, plaintext: string): string {
+  const salt = getDeterministicSalt(scope);
   const derived = crypto.scryptSync(plaintext.trim(), salt, 64).toString("hex");
   return `scrypt$${salt}$${derived}`;
 }
@@ -59,87 +86,87 @@ function safeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-/** Reads `data/auth.json`, upgrading legacy `clinicHash` or initializing all 3 hashes on first run. */
-async function readOrInitAuthStore(): Promise<AuthStoreData> {
-  const defaultReceptionPlain = (
+function getEnvHashOverride(scope: PortalScope): string | null {
+  if (scope === "doctor") {
+    const hash = process.env.DOCTOR_PORTAL_PASSWORD_HASH?.trim();
+    if (hash) return hash;
+    const plain = (
+      process.env.DOCTOR_PORTAL_PASSWORD ||
+      process.env.CLINIC_DOCTOR_PASSWORD ||
+      ""
+    ).trim();
+    return plain ? hashPasswordDeterministic("doctor", plain) : null;
+  }
+
+  if (scope === "pharmacy") {
+    const hash = process.env.PHARMACY_PORTAL_PASSWORD_HASH?.trim();
+    if (hash) return hash;
+    const plain = (process.env.PHARMACY_PORTAL_PASSWORD || "").trim();
+    return plain ? hashPasswordDeterministic("pharmacy", plain) : null;
+  }
+
+  const hash = process.env.RECEPTION_PORTAL_PASSWORD_HASH?.trim();
+  if (hash) return hash;
+  const plain = (
     process.env.RECEPTION_PORTAL_PASSWORD ||
     process.env.CLINIC_PORTAL_PASSWORD ||
     process.env.CLINIC_ADMIN_PASSWORD ||
-    "dharmapuri2026"
+    ""
   ).trim();
-  const defaultDoctorPlain = (
-    process.env.DOCTOR_PORTAL_PASSWORD ||
-    process.env.CLINIC_DOCTOR_PASSWORD ||
-    "doctor2026"
-  ).trim();
-  const defaultPharmacyPlain = (
-    process.env.PHARMACY_PORTAL_PASSWORD ||
-    "pharmacy2026"
-  ).trim();
+  return plain ? hashPasswordDeterministic("reception", plain) : null;
+}
 
-  try {
-    const raw = await fs.readFile(AUTH_FILE, "utf8");
-    const parsed = JSON.parse(raw) as Partial<AuthStoreData> & { clinicHash?: string };
-    const receptionHash = parsed.receptionHash || parsed.clinicHash;
-    const doctorHash = parsed.doctorHash;
-    const pharmacyHash = parsed.pharmacyHash;
+function getDefaultPlainPassword(scope: PortalScope): string {
+  if (scope === "doctor") return "doctor2026";
+  if (scope === "pharmacy") return "pharmacy2026";
+  return "dharmapuri2026";
+}
 
-    if (receptionHash && doctorHash && pharmacyHash) {
-      return {
-        receptionHash,
-        doctorHash,
-        pharmacyHash,
-        updatedAt: parsed.updatedAt || new Date().toISOString(),
-      };
-    }
+/** Reads `data/auth.json` when available, or returns deterministic hashes safe for serverless hosts. */
+async function readOrInitAuthStore(): Promise<AuthStoreData> {
+  const fallbackReception =
+    getEnvHashOverride("reception") ||
+    hashPasswordDeterministic("reception", getDefaultPlainPassword("reception"));
+  const fallbackDoctor =
+    getEnvHashOverride("doctor") ||
+    hashPasswordDeterministic("doctor", getDefaultPlainPassword("doctor"));
+  const fallbackPharmacy =
+    getEnvHashOverride("pharmacy") ||
+    hashPasswordDeterministic("pharmacy", getDefaultPlainPassword("pharmacy"));
 
-    // Migrate partial/legacy auth.json cleanly without losing existing hashes
-    const migrated: AuthStoreData = {
-      receptionHash:
-        receptionHash ||
-        process.env.RECEPTION_PORTAL_PASSWORD_HASH?.trim() ||
-        hashPassword(defaultReceptionPlain),
-      doctorHash:
-        doctorHash ||
-        process.env.DOCTOR_PORTAL_PASSWORD_HASH?.trim() ||
-        hashPassword(defaultDoctorPlain),
-      pharmacyHash:
-        pharmacyHash ||
-        process.env.PHARMACY_PORTAL_PASSWORD_HASH?.trim() ||
-        hashPassword(defaultPharmacyPlain),
-      updatedAt: new Date().toISOString(),
+  const parsed = await readDataJson<
+    Partial<AuthStoreData> & { clinicHash?: string }
+  >(AUTH_FILE_NAME, {});
+
+  const receptionHash = parsed.receptionHash || parsed.clinicHash;
+  const doctorHash = parsed.doctorHash;
+  const pharmacyHash = parsed.pharmacyHash;
+
+  if (receptionHash && doctorHash && pharmacyHash) {
+    return {
+      receptionHash,
+      doctorHash,
+      pharmacyHash,
+      updatedAt: parsed.updatedAt || new Date().toISOString(),
     };
-    await fs.mkdir(DATA_DIR, { recursive: true });
-    await fs.writeFile(AUTH_FILE, JSON.stringify(migrated, null, 2), "utf8");
-    return migrated;
-  } catch {
-    // Initialize fresh store
   }
 
   const initial: AuthStoreData = {
-    receptionHash:
-      process.env.RECEPTION_PORTAL_PASSWORD_HASH?.trim() ||
-      hashPassword(defaultReceptionPlain),
-    doctorHash:
-      process.env.DOCTOR_PORTAL_PASSWORD_HASH?.trim() ||
-      hashPassword(defaultDoctorPlain),
-    pharmacyHash:
-      process.env.PHARMACY_PORTAL_PASSWORD_HASH?.trim() ||
-      hashPassword(defaultPharmacyPlain),
+    receptionHash: receptionHash || fallbackReception,
+    doctorHash: doctorHash || fallbackDoctor,
+    pharmacyHash: pharmacyHash || fallbackPharmacy,
     updatedAt: new Date().toISOString(),
   };
 
-  try {
-    await fs.mkdir(DATA_DIR, { recursive: true });
-    await fs.writeFile(AUTH_FILE, JSON.stringify(initial, null, 2), "utf8");
-  } catch {
-    // Read-only filesystem fallback
-  }
-
+  await writeDataJson(AUTH_FILE_NAME, initial, { ignoreReadOnly: true });
   return initial;
 }
 
 async function getStoredHash(scope: PortalScope): Promise<string> {
+  // Explicit environment variables always take precedence so Vercel/Render config works immediately
+  const envOverride = getEnvHashOverride(scope);
+  if (envOverride) return envOverride;
+
   const store = await readOrInitAuthStore();
   if (scope === "doctor") return store.doctorHash;
   if (scope === "pharmacy") return store.pharmacyHash;
@@ -148,8 +175,8 @@ async function getStoredHash(scope: PortalScope): Promise<string> {
 
 function signToken(scope: PortalScope, keyMaterial: string): string {
   return crypto
-    .createHmac("sha256", keyMaterial)
-    .update(`dental-portal:${scope}:scrypt-v5`)
+    .createHmac("sha256", `${keyMaterial}:${getAuthSecret()}`)
+    .update(`dental-portal:${scope}:scrypt-v6`)
     .digest("hex");
 }
 
@@ -181,6 +208,14 @@ export async function changePortalPassword(
     return { ok: false, error: "New password must be at least 6 characters." };
   }
 
+  if (getEnvHashOverride(scope)) {
+    return {
+      ok: false,
+      error:
+        "Portal password is managed by environment variables. Update it in your Vercel Environment Variables.",
+    };
+  }
+
   const store = await readOrInitAuthStore();
   const existingHash =
     scope === "doctor"
@@ -204,19 +239,32 @@ export async function changePortalPassword(
     updatedAt: new Date().toISOString(),
   };
 
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(AUTH_FILE, JSON.stringify(updated, null, 2), "utf8");
+  const writeResult = await writeDataJson(AUTH_FILE_NAME, updated, {
+    ignoreReadOnly: true,
+  });
+
+  if (writeResult.persistedTo !== "primary") {
+    return {
+      ok: false,
+      error:
+        "Deployment filesystem is read-only. Set RECEPTION_PORTAL_PASSWORD, DOCTOR_PORTAL_PASSWORD, and PHARMACY_PORTAL_PASSWORD in Vercel Environment Variables.",
+    };
+  }
 
   return { ok: true, newToken: signToken(scope, nextHash) };
 }
 
+async function isScopeCookieValid(scope: PortalScope): Promise<boolean> {
+  const store = await cookies();
+  const token = store.get(getCookieName(scope))?.value;
+  if (!token) return false;
+  const hash = await getStoredHash(scope);
+  return safeEqual(token, signToken(scope, hash));
+}
+
 /** Verifies Reception Portal session (`reception_portal_session`). */
 export async function isReceptionPortalAuthenticated(): Promise<boolean> {
-  const store = await cookies();
-  const token = store.get(RECEPTION_COOKIE)?.value;
-  if (!token) return false;
-  const hash = await getStoredHash("reception");
-  return safeEqual(token, signToken("reception", hash));
+  return isScopeCookieValid("reception");
 }
 
 /** Backwards-compatible alias for Reception Portal check. */
@@ -224,20 +272,12 @@ export const isClinicPortalAuthenticated = isReceptionPortalAuthenticated;
 
 /** Verifies Doctor Portal session (`doctor_portal_session`). */
 export async function isDoctorPortalAuthenticated(): Promise<boolean> {
-  const store = await cookies();
-  const token = store.get(DOCTOR_COOKIE)?.value;
-  if (!token) return false;
-  const hash = await getStoredHash("doctor");
-  return safeEqual(token, signToken("doctor", hash));
+  return isScopeCookieValid("doctor");
 }
 
 /** Verifies Pharmacy & Billing Portal session (`pharmacy_portal_session`). */
 export async function isPharmacyPortalAuthenticated(): Promise<boolean> {
-  const store = await cookies();
-  const token = store.get(PHARMACY_COOKIE)?.value;
-  if (!token) return false;
-  const hash = await getStoredHash("pharmacy");
-  return safeEqual(token, signToken("pharmacy", hash));
+  return isScopeCookieValid("pharmacy");
 }
 
 /** True when any of Reception, Doctor, or Pharmacy portals is signed in. */

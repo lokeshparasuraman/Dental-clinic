@@ -6,8 +6,7 @@
  *   `${OFFLINE_SERVER_URL}${OFFLINE_SERVER_PATIENTS_PATH}` (`backend/clinic.db`).
  * - Always keeps a local JSON backup (`data/patients.json`) if the backend server is offline.
  */
-import { promises as fs } from "fs";
-import path from "path";
+import { getBackendConfig, readDataJson, writeDataJson } from "./serverStorage";
 
 export interface PatientRecord {
   patientId: string;
@@ -37,28 +36,10 @@ export interface PatientInput {
   notes?: string;
 }
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const PATIENTS_FILE = path.join(DATA_DIR, "patients.json");
+const PATIENTS_FILE_NAME = "patients.json";
 
 function getOfflinePatientsConfig() {
-  const baseUrl = (process.env.OFFLINE_SERVER_URL || "").trim().replace(/\/+$/, "");
-  const endpointPath = (process.env.OFFLINE_SERVER_PATIENTS_PATH || "/api/patients")
-    .trim()
-    .replace(/^([^/])/, "/$1");
-  const apiKey = (process.env.OFFLINE_SERVER_API_KEY || "").trim();
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    Accept: "application/json",
-  };
-  if (apiKey) {
-    headers["Authorization"] = `Bearer ${apiKey}`;
-    headers["X-API-Key"] = apiKey;
-  }
-  return {
-    configured: Boolean(baseUrl),
-    fullUrl: baseUrl ? `${baseUrl}${endpointPath}` : "",
-    headers,
-  };
+  return getBackendConfig("/api/patients", "OFFLINE_SERVER_PATIENTS_PATH");
 }
 
 export function normalizePhoneKey(phone: string): string {
@@ -67,18 +48,12 @@ export function normalizePhoneKey(phone: string): string {
 }
 
 export async function readPatients(): Promise<PatientRecord[]> {
-  try {
-    const raw = await fs.readFile(PATIENTS_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as PatientRecord[]) : [];
-  } catch {
-    return [];
-  }
+  const parsed = await readDataJson<unknown>(PATIENTS_FILE_NAME, []);
+  return Array.isArray(parsed) ? (parsed as PatientRecord[]) : [];
 }
 
 async function writePatients(records: PatientRecord[]): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(PATIENTS_FILE, JSON.stringify(records, null, 2), "utf8");
+  await writeDataJson(PATIENTS_FILE_NAME, records, { ignoreReadOnly: true });
 }
 
 function nextPatientId(existing: PatientRecord[]): string {
@@ -102,7 +77,7 @@ export async function listPatients(): Promise<PatientRecord[]> {
         method: "GET",
         headers: cfg.headers,
         cache: "no-store",
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(cfg.timeoutMs),
       });
       if (res.ok) {
         const json = (await res.json()) as { patients?: PatientRecord[] };
@@ -213,7 +188,7 @@ export async function createPatientRecord(
         method: "POST",
         headers: cfg.headers,
         body: JSON.stringify(input),
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(cfg.timeoutMs),
       });
       const data = (await res.json().catch(() => ({}))) as {
         patient?: PatientRecord;
@@ -273,7 +248,7 @@ export async function updatePatientRecord(
         method: "PATCH",
         headers: cfg.headers,
         body: JSON.stringify(patch),
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(cfg.timeoutMs),
       });
       if (res.ok) {
         const data = (await res.json()) as { patient?: PatientRecord };
@@ -322,7 +297,7 @@ export async function deletePatientRecord(patientId: string): Promise<boolean> {
       const res = await fetch(`${cfg.fullUrl}/${encodeURIComponent(patientId)}`, {
         method: "DELETE",
         headers: cfg.headers,
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(cfg.timeoutMs),
       });
       if (res.ok) deletedRemote = true;
     } catch {
@@ -339,21 +314,15 @@ export async function deletePatientRecord(patientId: string): Promise<boolean> {
     deletedLocal = true;
   }
 
-  try {
-    const apptFile = path.join(DATA_DIR, "appointments.json");
-    const raw = await fs.readFile(apptFile, "utf8");
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      const filtered = parsed.filter(
-        (a: { patientId?: string }) => a?.patientId !== patientId
-      );
-      if (filtered.length !== parsed.length) {
-        await fs.writeFile(apptFile, JSON.stringify(filtered, null, 2), "utf8");
-        deletedLocal = true;
-      }
+  const cachedAppts = await readDataJson<unknown>("appointments.json", []);
+  if (Array.isArray(cachedAppts)) {
+    const filtered = cachedAppts.filter(
+      (a: { patientId?: string }) => a?.patientId !== patientId
+    );
+    if (filtered.length !== cachedAppts.length) {
+      await writeDataJson("appointments.json", filtered, { ignoreReadOnly: true });
+      deletedLocal = true;
     }
-  } catch {
-    // No local appointments cache to clean
   }
 
   return deletedRemote || deletedLocal;
