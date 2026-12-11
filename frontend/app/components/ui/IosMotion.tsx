@@ -95,7 +95,7 @@ export function IosExpandChevron({
   );
 }
 
-/** Smooth Apple iOS tab / filter content transition wrapper. */
+/** Smooth Apple iOS tab / filter content transition wrapper (GPU-composited CSS). */
 export function IosTabTransition({
   tabKey,
   children,
@@ -104,25 +104,8 @@ export function IosTabTransition({
   children: ReactNode;
 }) {
   return (
-    <div style={{ overflowAnchor: "none" }}>
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={tabKey}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{
-            opacity: 1,
-            y: 0,
-            transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
-          }}
-          exit={{
-            opacity: 0,
-            y: -6,
-            transition: { duration: 0.11, ease: [0.4, 0, 1, 1] },
-          }}
-        >
-          {children}
-        </motion.div>
-      </AnimatePresence>
+    <div key={tabKey} className="ios-tab-enter">
+      {children}
     </div>
   );
 }
@@ -269,14 +252,7 @@ export function IosRefreshButton({
   );
 }
 
-const SWITCH_SPRING = {
-  type: "spring" as const,
-  stiffness: 560,
-  damping: 34,
-  mass: 0.65,
-};
-
-/** Authentic Apple iOS toggle switch (`#34c759` green ON state + GPU-composited spring thumb). */
+/** Authentic Apple iOS toggle switch (`#34c759` green ON state + pure CSS GPU-composited thumb). */
 export function IosSwitch({
   checked,
   onChange,
@@ -295,16 +271,23 @@ export function IosSwitch({
       aria-checked={checked}
       aria-label={ariaLabel}
       disabled={disabled}
-      onClick={() => !disabled && onChange(!checked)}
-      className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer touch-manipulation select-none items-center rounded-full p-0.5 transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50 ${
-        checked ? "bg-[#34c759]" : "bg-black/15"
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!disabled) onChange(!checked);
+      }}
+      className={`ios-switch relative inline-flex h-[30px] w-[50px] shrink-0 cursor-pointer touch-manipulation select-none items-center rounded-full p-[3px] transition-colors duration-200 ease-out before:absolute before:-inset-2 before:content-[''] disabled:cursor-not-allowed disabled:opacity-50 ${
+        checked ? "bg-[#34c759]" : "bg-black/20 dark:bg-white/25"
       }`}
     >
-      <motion.span
-        initial={false}
-        animate={{ x: checked ? 20 : 0 }}
-        transition={SWITCH_SPRING}
-        className="block h-6 w-6 rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.2)]"
+      <span
+        aria-hidden="true"
+        style={{
+          backgroundColor: "#ffffff",
+          transform: checked ? "translate3d(20px, 0, 0)" : "translate3d(0, 0, 0)",
+          transition: "transform 220ms cubic-bezier(0.32, 0.72, 0, 1)",
+          willChange: "transform",
+        }}
+        className="pointer-events-none block h-6 w-6 rounded-full shadow-[0_2px_6px_rgba(0,0,0,0.24)]"
       />
     </button>
   );

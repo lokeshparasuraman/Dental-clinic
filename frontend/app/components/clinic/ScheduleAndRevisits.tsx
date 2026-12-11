@@ -3,7 +3,7 @@
  */
 'use client';
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BellRing, Calendar, CalendarClock, MessageCircle, Stethoscope } from "lucide-react";
 import type { StoredAppointment } from "../../lib/appointmentsStore";
 import type { ClinicSettings } from "../../lib/settingsStore";
@@ -49,8 +49,8 @@ export function ScheduleAndRevisits({
         ok: Boolean(res.ok && data.ok),
         text:
           res.ok && data.ok
-            ? `Reminder sent via WhatsApp API to +${data.to}`
-            : data.error || "Failed to send reminder.",
+            ? `WhatsApp reminder sent to +${data.to}`
+            : data.error || "Could not send reminder. You can open WhatsApp directly.",
       });
     } finally {
       setSendingId(null);
@@ -78,10 +78,25 @@ export function ScheduleAndRevisits({
       );
   }, [appointments]);
 
+  const AUTO_REMINDER_STORAGE_KEY = "dental_clinic_auto_reminders_enabled";
   const [optimisticAuto, setOptimisticAuto] = useState<boolean | null>(null);
   const toggleSeqRef = useRef(0);
   const [runningAuto, setRunningAuto] = useState(false);
   const [autoResult, setAutoResult] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(AUTO_REMINDER_STORAGE_KEY);
+      if (saved === "true" || saved === "false") {
+        const parsed = saved === "true";
+        if (parsed !== Boolean(settings.autoRemindersEnabled)) {
+          setOptimisticAuto(parsed);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [settings.autoRemindersEnabled]);
 
   const isAutoEnabled =
     optimisticAuto !== null ? optimisticAuto : Boolean(settings.autoRemindersEnabled);
@@ -92,6 +107,11 @@ export function ScheduleAndRevisits({
 
     // Instant optimistic UI update so the iOS switch glides with 0ms delay on mobile
     setOptimisticAuto(enabled);
+    try {
+      window.localStorage.setItem(AUTO_REMINDER_STORAGE_KEY, String(enabled));
+    } catch {
+      // Ignore storage errors
+    }
     onSettingsChange?.({ ...settings, autoRemindersEnabled: enabled });
     setAutoResult(
       enabled
@@ -110,20 +130,30 @@ export function ScheduleAndRevisits({
 
       if (res.ok) {
         const data = (await res.json()) as { settings: ClinicSettings };
-        setOptimisticAuto(null);
-        onSettingsChange?.(data.settings);
+        setOptimisticAuto(enabled);
+        onSettingsChange?.({ ...data.settings, autoRemindersEnabled: enabled });
         notifyClinicDataChanged("reception");
       } else {
-        // Roll back if server rejected the save
-        setOptimisticAuto(null);
+        // Roll back if rejected
+        setOptimisticAuto(previous);
+        try {
+          window.localStorage.setItem(AUTO_REMINDER_STORAGE_KEY, String(previous));
+        } catch {
+          // Ignore storage errors
+        }
         onSettingsChange?.({ ...settings, autoRemindersEnabled: previous });
         setAutoResult("Could not save auto reminder setting. Please try again.");
       }
     } catch {
       if (seq !== toggleSeqRef.current) return;
-      setOptimisticAuto(null);
+      setOptimisticAuto(previous);
+      try {
+        window.localStorage.setItem(AUTO_REMINDER_STORAGE_KEY, String(previous));
+      } catch {
+        // Ignore storage errors
+      }
       onSettingsChange?.({ ...settings, autoRemindersEnabled: previous });
-      setAutoResult("Network error while saving auto reminder setting.");
+      setAutoResult("Could not save auto reminder setting. Please try again.");
     }
   }
 
@@ -165,8 +195,8 @@ export function ScheduleAndRevisits({
                 Auto Re-visit WhatsApp Alerts
               </p>
               <p className="text-xs text-ink-soft">
-                When ON, automatically sends WhatsApp Cloud API reminder alerts to patients
-                whose re-visit date is today (once per day, zero duplicate spam).
+                When ON, automatically sends WhatsApp reminder alerts to patients whose
+                re-visit date is today (once per day).
               </p>
             </div>
 
@@ -265,7 +295,7 @@ export function ScheduleAndRevisits({
                         className="liquid-btn inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-white disabled:opacity-50"
                       >
                         <BellRing className="h-3.5 w-3.5" />
-                        {sendingId === appt.id ? "Sending..." : "Send Alert (API)"}
+                        {sendingId === appt.id ? "Sending..." : "Send Alert"}
                       </button>
                       <a
                         href={buildWhatsApp(appt)}

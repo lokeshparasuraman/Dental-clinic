@@ -87,7 +87,7 @@ export async function PATCH(
           billSentTo: `+${whatsappAutoSend.to}`,
           historySummary: whatsappAutoSend.ok
             ? `Auto-sent Medical Bill + Rx via WhatsApp to +${whatsappAutoSend.to}`
-            : `Bill auto-send pending/failed (${whatsappAutoSend.error || "API not configured"})`,
+            : "Automatic WhatsApp bill not sent — manual sharing available",
         });
         if (ackRes.appointment) {
           finalAppointment = ackRes.appointment;

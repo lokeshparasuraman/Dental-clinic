@@ -85,7 +85,7 @@ export async function checkPhoneHasWhatsApp(phone: string): Promise<WhatsAppChec
       hasWhatsApp: true,
       status: "valid-mobile",
       normalizedPhone: normalized,
-      message: "Valid mobile format (+91). Add WHATSAPP_CLOUD_API_KEY & WHATSAPP_PHONE_NUMBER_ID to verify live.",
+      message: "Valid mobile number (+91).",
     };
   }
 
@@ -139,7 +139,7 @@ export async function checkPhoneHasWhatsApp(phone: string): Promise<WhatsAppChec
     hasWhatsApp: true,
     status: "valid-mobile",
     normalizedPhone: normalized,
-    message: `Valid WhatsApp mobile (+${normalized}) — Cloud API ready`,
+    message: `Valid WhatsApp mobile (+${normalized})`,
   };
 }
 
@@ -168,7 +168,7 @@ export async function sendWhatsAppText(
       configured: false,
       to,
       error:
-        "WHATSAPP_CLOUD_API_KEY and WHATSAPP_PHONE_NUMBER_ID are not configured in environment variables.",
+        "Automatic WhatsApp messaging is not active yet. Use Open WhatsApp to send manually.",
       fallbackWaUrl,
     };
   }
@@ -206,7 +206,9 @@ export async function sendWhatsAppText(
         ok: false,
         configured: true,
         to,
-        error: json.error?.message || `WhatsApp Cloud API returned HTTP ${res.status}.`,
+        error:
+          json.error?.message ||
+          "Could not deliver WhatsApp message right now. Use Open WhatsApp to send manually.",
         fallbackWaUrl,
       };
     }
@@ -223,7 +225,7 @@ export async function sendWhatsAppText(
       ok: false,
       configured: true,
       to,
-      error: err instanceof Error ? err.message : "Failed to reach WhatsApp Cloud API.",
+      error: "Could not deliver WhatsApp message right now. Use Open WhatsApp to send manually.",
       fallbackWaUrl,
     };
   }

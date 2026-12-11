@@ -305,7 +305,9 @@ export function ClinicDashboard() {
         setReminderNotice({
           caseId: appt.id,
           ok: false,
-          text: data.error || "WhatsApp Cloud API send failed.",
+          text:
+            data.error ||
+            "Could not send WhatsApp alert automatically. Use Open WhatsApp to send manually.",
           fallbackUrl: data.fallbackWaUrl,
         });
       }

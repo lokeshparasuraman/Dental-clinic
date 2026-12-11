@@ -79,7 +79,7 @@ export function IosSegmentedControl<T extends string>({
         window.scrollTo({ top: 0, left: 0, behavior: "instant" });
       }
       onChange(nextId);
-    }, 95);
+    }, 65);
   }
 
   function handleDesktopSelect(nextId: T) {

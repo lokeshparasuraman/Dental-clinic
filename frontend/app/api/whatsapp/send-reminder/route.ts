@@ -42,7 +42,7 @@ export async function POST(request: Request) {
 
     if (sendResult.ok) {
       await updateAppointment(id, {
-        historySummary: `WhatsApp ${kind} reminder sent via Cloud API to +${sendResult.to}`,
+        historySummary: `WhatsApp ${kind} reminder sent to +${sendResult.to}`,
       });
     }
 

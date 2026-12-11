@@ -68,6 +68,29 @@ a.liquid-btn:active {
   transform: scale(0.955);
 }
 
+/* GPU-composited Apple iOS tab/section entrance — stays 60/120fps on mobile phones */
+@keyframes iosTabEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ios-tab-enter {
+  animation: iosTabEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  overflow-anchor: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ios-tab-enter {
+    animation: none;
+  }
+}
+
 /* Keeps anchored sections clear of the fixed floating header */
 section[id] {
   scroll-margin-top: 96px;

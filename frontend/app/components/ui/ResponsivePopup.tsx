@@ -134,22 +134,27 @@ export function CenteredPopupDialog({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.13 }}
+          transition={{ duration: 0.14 }}
           onClick={onClose}
-          className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/40 p-4 backdrop-blur-[6px] dark:bg-black/65 sm:p-6`}
+          className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/45 p-4 dark:bg-black/70 sm:p-6`}
         >
           <motion.div
             key="centered-popup-panel"
             role={role}
             aria-modal="true"
             aria-label={ariaLabel}
-            initial={{ opacity: 0, scale: 0.94, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0, transition: POPUP_SPRING }}
+            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            animate={{
+              opacity: 1,
+              scale: 1,
+              y: 0,
+              transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
+            }}
             exit={{
               opacity: 0,
               scale: 0.96,
-              y: 8,
-              transition: { duration: 0.12, ease: [0.4, 0, 1, 1] },
+              y: 6,
+              transition: { duration: 0.11, ease: [0.4, 0, 1, 1] },
             }}
             onClick={(e) => e.stopPropagation()}
             className={`ios-popover flex max-h-[82dvh] w-full ${maxWidthClass} flex-col overflow-hidden rounded-3xl`}

@@ -147,7 +147,7 @@ export function BillingLedgerPanel({
           setBillNotice({
             caseId: appt.id,
             ok: false,
-            text: `Payment completed · Auto WhatsApp notice: ${data.whatsappAutoSend.error || "API key not set"}`,
+            text: `Payment completed · ${data.whatsappAutoSend.error || "Automatic WhatsApp bill could not be sent. You can share it manually."}`,
             fallbackUrl: data.whatsappAutoSend.fallbackWaUrl,
           });
         }
