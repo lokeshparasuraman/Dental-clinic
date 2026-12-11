@@ -31,6 +31,19 @@ public sealed class ClinicDb
             DbPath = projectDb;
         }
 
+        var parentDir = Path.GetDirectoryName(DbPath);
+        if (!string.IsNullOrWhiteSpace(parentDir))
+        {
+            try
+            {
+                Directory.CreateDirectory(parentDir);
+            }
+            catch
+            {
+                DbPath = Path.Combine(Path.GetTempPath(), "clinic.db");
+            }
+        }
+
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = DbPath,
