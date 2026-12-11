@@ -10,9 +10,8 @@
  */
 'use client';
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useCallback, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
   BellRing,
@@ -75,18 +74,25 @@ const STATUS_META: Record<
   },
 };
 
+const FULL_DATE_FORMATTER = new Intl.DateTimeFormat("en-IN", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+const MONTH_YEAR_FORMATTER = new Intl.DateTimeFormat("en-IN", {
+  month: "long",
+  year: "numeric",
+});
+
 function toIsoDate(year: number, monthIndex: number, day: number): string {
   return `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 function formatDisplayDate(iso: string): string {
   try {
-    return new Intl.DateTimeFormat("en-IN", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    }).format(new Date(`${iso}T00:00:00`));
+    return FULL_DATE_FORMATTER.format(new Date(`${iso}T00:00:00`));
   } catch {
     return iso;
   }
@@ -123,8 +129,9 @@ export function DoctorCalendarPanel({
   const [dayNotice, setDayNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   const isClient = useIsClient();
+  const closeModal = useCallback(() => setModalDate(null), []);
   useBodyScrollLock(Boolean(modalDate));
-  useEscapeDismiss(Boolean(modalDate), () => setModalDate(null));
+  useEscapeDismiss(Boolean(modalDate), closeModal);
 
   // Selected doctor for per-doctor schedule view
   const [selectedDoctorId, setSelectedDoctorId] = useState(doctors[0]?.id ?? "");
@@ -194,10 +201,10 @@ export function DoctorCalendarPanel({
     return cells;
   }, [viewYear, viewMonth]);
 
-  const monthLabel = new Intl.DateTimeFormat("en-IN", {
-    month: "long",
-    year: "numeric",
-  }).format(new Date(viewYear, viewMonth, 1));
+  const monthLabel = useMemo(
+    () => MONTH_YEAR_FORMATTER.format(new Date(viewYear, viewMonth, 1)),
+    [viewYear, viewMonth]
+  );
 
   function goPrevMonth() {
     if (viewMonth === 0) {
@@ -347,8 +354,7 @@ export function DoctorCalendarPanel({
         </div>
 
         {/* Calendar Grid */}
-        <IosTabTransition tabKey={`${viewYear}-${viewMonth}`}>
-          <div className="mt-2 grid grid-cols-7 gap-1.5 sm:gap-2.5">
+        <div key={`${viewYear}-${viewMonth}`} className="ios-tab-enter mt-2 grid grid-cols-7 gap-1.5 sm:gap-2.5">
             {calendarCells.map((iso, idx) => {
               if (!iso) {
                 return <div key={`empty-${idx}`} className="h-14 sm:h-24 md:h-28" />;
@@ -362,14 +368,11 @@ export function DoctorCalendarPanel({
               const isOpen = iso === modalDate;
 
               return (
-                <motion.button
+                <button
                   key={iso}
                   type="button"
-                  whileHover={{ y: -2 }}
-                  whileTap={{ scale: 0.95 }}
-                  transition={{ type: "spring", stiffness: 460, damping: 30 }}
                   onClick={() => openDatePopup(iso)}
-                  className={`group relative flex h-14 flex-col items-center justify-between rounded-2xl px-1 py-1.5 text-center transition sm:h-24 sm:items-stretch sm:p-2.5 sm:text-left md:h-28 md:p-3 ${
+                  className={`group relative flex h-14 flex-col items-center justify-between rounded-2xl px-1 py-1.5 text-center transition-transform duration-150 ease-out hover:-translate-y-0.5 sm:h-24 sm:items-stretch sm:p-2.5 sm:text-left md:h-28 md:p-3 ${
                     isOpen
                       ? "bg-accent text-white shadow-[0_10px_24px_rgba(0,113,227,0.35)]"
                       : isPast
@@ -457,11 +460,10 @@ export function DoctorCalendarPanel({
                       <span className="h-3.5 sm:hidden" />
                     )}
                   </div>
-                </motion.button>
+                </button>
               );
             })}
           </div>
-        </IosTabTransition>
 
         {/* Legend */}
         <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-black/[0.06] pt-3.5 text-[11px] text-ink-soft">
@@ -589,32 +591,21 @@ export function DoctorCalendarPanel({
         </div>
       </div>
 
-      {/* Apple iOS Spring Popup Modal for Clicked Calendar Date */}
+      {/* GPU-Composited Popup Modal for Clicked Calendar Date */}
       {isClient &&
+        modalDate &&
         createPortal(
-          <AnimatePresence>
-            {modalDate && (
-              <motion.div
-                key="calendar-day-backdrop"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.2 }}
-                onClick={() => setModalDate(null)}
-                className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-3 dark:bg-black/70 sm:p-6"
-                role="dialog"
-                aria-modal="true"
-                aria-label={`Schedule and availability for ${modalDate}`}
-              >
-                <motion.div
-                  key="calendar-day-sheet"
-                  initial={{ opacity: 0, scale: 0.94, y: 20 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95, y: 14 }}
-                  transition={{ type: "spring", stiffness: 400, damping: 32, mass: 0.85 }}
-                  onClick={(e) => e.stopPropagation()}
-                  className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-[0_32px_90px_rgba(15,23,42,0.28)]"
-                >
+          <div
+            onClick={closeModal}
+            className="ios-backdrop-in fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-3 dark:bg-black/70 sm:p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Schedule and availability for ${modalDate}`}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="ios-sheet-in flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-[0_32px_90px_rgba(15,23,42,0.28)]"
+            >
               <div className="flex items-start justify-between gap-3 border-b border-black/[0.06] bg-gradient-to-b from-white to-slate-50/70 px-5 py-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -846,10 +837,8 @@ export function DoctorCalendarPanel({
                   </form>
                 )}
               </div>
-                </motion.div>
-              </motion.div>
-            )}
-          </AnimatePresence>,
+            </div>
+          </div>,
           document.body
         )}
     </div>

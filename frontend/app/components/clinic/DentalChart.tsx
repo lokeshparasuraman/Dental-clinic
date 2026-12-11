@@ -351,17 +351,16 @@ export function DentalChart({ value, onChange }: DentalChartProps) {
               const cond = value[tooth];
               const kind = getToothKind(tooth);
               return (
-                <motion.button
+                <button
                   key={tooth}
                   type="button"
-                  whileHover={{ y: arch === "upper" ? -2 : 2, scale: 1.07 }}
-                  whileTap={{ scale: 0.93 }}
-                  transition={{ type: "spring", stiffness: 520, damping: 32 }}
                   onMouseEnter={() => setHoveredTooth(tooth)}
                   onMouseLeave={() => setHoveredTooth(null)}
                   onClick={() => toggleTooth(tooth)}
                   title={`${getToothName(tooth)}${cond ? ` — ${CONDITION_MAP[cond].label}` : ""}`}
-                  className={`group flex flex-col items-center rounded-xl px-0.5 py-1 transition-colors ${
+                  className={`group flex flex-col items-center rounded-xl px-0.5 py-1 transition-transform duration-150 ease-out hover:scale-105 ${
+                    arch === "upper" ? "hover:-translate-y-0.5" : "hover:translate-y-0.5"
+                  } ${
                     cond
                       ? "bg-white shadow-[0_3px_10px_rgba(15,23,42,0.08)] ring-1 ring-black/[0.08]"
                       : "hover:bg-white/80"
@@ -386,7 +385,7 @@ export function DentalChart({ value, onChange }: DentalChartProps) {
                       {tooth}
                     </span>
                   )}
-                </motion.button>
+                </button>
               );
             })}
           </div>
