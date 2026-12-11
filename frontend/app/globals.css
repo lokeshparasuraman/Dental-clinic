@@ -47,32 +47,31 @@ select:focus-visible {
   outline: none;
 }
 
-/* Universal Apple iOS tactile spring press animation for all clickable buttons */
+/* Universal Apple iOS tactile press feel — avoid animating `transform` on Framer Motion elements */
 button:not(:disabled),
 a.liquid-pill,
 a.liquid-btn {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:
-    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 180ms ease,
-    background-color 180ms ease,
-    color 180ms ease,
-    border-color 180ms ease,
-    opacity 180ms ease;
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    opacity 160ms ease;
 }
 
-button:not(:disabled):not([role="switch"]):active,
+button:not(:disabled):not([role="switch"]):not([data-motion]):active,
 a.liquid-pill:active,
 a.liquid-btn:active {
-  transform: scale(0.955);
+  transform: scale(0.965);
+  transition: transform 90ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* GPU-composited Apple iOS tab/section entrance — stays 60/120fps on mobile phones */
+/* GPU-composited Apple iOS animations — run on compositor thread at locked 60/120fps on phones */
 @keyframes iosTabEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 12px, 0);
+    transform: translate3d(0, 10px, 0);
   }
   to {
     opacity: 1;
@@ -80,13 +79,127 @@ a.liquid-btn:active {
   }
 }
 
+@keyframes iosCollapseEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes iosBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes iosBackdropOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes iosSheetIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes iosSheetOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
+}
+
+@keyframes iosPopoverInDown {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes iosPopoverInUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 .ios-tab-enter {
-  animation: iosTabEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: iosTabEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
   overflow-anchor: none;
 }
 
+.ios-collapse-enter {
+  animation: iosCollapseEnter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ios-backdrop-in {
+  animation: iosBackdropIn 160ms ease-out both;
+}
+
+.ios-backdrop-out {
+  animation: iosBackdropOut 130ms ease-in both;
+  pointer-events: none;
+}
+
+.ios-sheet-in {
+  animation: iosSheetIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.ios-sheet-out {
+  animation: iosSheetOut 130ms cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.ios-popover-in-down {
+  animation: iosPopoverInDown 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.ios-popover-in-up {
+  animation: iosPopoverInUp 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .ios-tab-enter {
+  .ios-tab-enter,
+  .ios-collapse-enter,
+  .ios-backdrop-in,
+  .ios-backdrop-out,
+  .ios-sheet-in,
+  .ios-sheet-out,
+  .ios-popover-in-down,
+  .ios-popover-in-up {
     animation: none;
   }
 }
@@ -145,16 +258,12 @@ h4 {
 
 .liquid-pill {
   background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(12px) saturate(150%);
-  -webkit-backdrop-filter: blur(12px) saturate(150%);
   border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 2px 10px -3px rgba(0, 0, 0, 0.1);
 }
 
 .liquid-dark {
   background: rgba(255, 255, 255, 0.07);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -167,13 +276,34 @@ h4 {
   filter: brightness(1.06);
 }
 
-/* Heavy frosted glass for floating menus & popovers — hides background text completely */
+/* Crisp elevated surface for floating menus & popovers — zero mobile blur lag */
 .ios-popover {
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  background: rgba(255, 255, 255, 0.98);
   border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.18);
+}
+
+@media (min-width: 768px) {
+  .ios-popover {
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+  }
+}
+
+/* On mobile phones, disable expensive full-width header backdrop-blur so scrolling stays 60/120fps */
+@media (max-width: 767px) {
+  header .backdrop-blur-xl,
+  footer.backdrop-blur-xl {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: rgba(255, 255, 255, 0.96) !important;
+  }
+
+  html[data-theme="dark"] header .backdrop-blur-xl,
+  html[data-theme="dark"] footer.backdrop-blur-xl {
+    background-color: rgba(12, 12, 16, 0.96) !important;
+  }
 }
 
 /* Apple iOS tonal form field (clean fill, whisper-soft border, crisp focus ring) */
@@ -217,13 +347,11 @@ html[data-theme="dark"] .liquid-glass {
 }
 
 html[data-theme="dark"] .liquid-pill {
-  background: rgba(28, 28, 36, 0.86);
-  backdrop-filter: blur(16px) saturate(170%);
-  -webkit-backdrop-filter: blur(16px) saturate(170%);
-  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(28, 28, 36, 0.94);
+  border-color: rgba(255, 255, 255, 0.2);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 8px 24px -6px rgba(0, 0, 0, 0.85);
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 6px 18px -6px rgba(0, 0, 0, 0.8);
 }
 
 html[data-theme="dark"] .liquid-dark {
@@ -233,13 +361,19 @@ html[data-theme="dark"] .liquid-dark {
 }
 
 html[data-theme="dark"] .ios-popover {
-  background: rgba(24, 24, 32, 0.92);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(22, 22, 30, 0.97);
+  border-color: rgba(255, 255, 255, 0.22);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
     0 24px 56px -12px rgba(0, 0, 0, 0.95);
+}
+
+@media (min-width: 768px) {
+  html[data-theme="dark"] .ios-popover {
+    background: rgba(24, 24, 32, 0.92);
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+  }
 }
 
 html[data-theme="dark"] .ios-input {
@@ -282,12 +416,12 @@ html[data-theme="dark"] .bg-ink {
   color: #f5f5f7;
 }
 
-/* Sticky portal headers: distinct smoked-glass backdrop above scrolling cards */
+/* Sticky portal headers: distinct smoked-glass backdrop above scrolling cards (desktop) */
 html[data-theme="dark"] header .bg-white\/85.backdrop-blur-xl,
 html[data-theme="dark"] footer.bg-white\/60.backdrop-blur-xl {
-  background-color: rgba(12, 12, 16, 0.78);
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  background-color: rgba(12, 12, 16, 0.88);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
 }
 
 /* Elevated tier-2 nested surfaces inside cards (all opacity variants covered) */

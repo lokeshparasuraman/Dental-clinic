@@ -355,7 +355,7 @@ export function PatientReportsSection({
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.2 }}
                 onClick={() => setPreviewReport(null)}
-                className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-3 backdrop-blur-md dark:bg-black/70 sm:p-6"
+                className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 dark:bg-black/75 sm:p-6"
                 role="dialog"
                 aria-modal="true"
                 aria-label={`Preview report ${previewReport.title}`}

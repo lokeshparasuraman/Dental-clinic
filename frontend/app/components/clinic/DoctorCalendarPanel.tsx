@@ -601,7 +601,7 @@ export function DoctorCalendarPanel({
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.2 }}
                 onClick={() => setModalDate(null)}
-                className="fixed inset-0 z-[100] flex items-center justify-center bg-black/35 p-3 backdrop-blur-md dark:bg-black/60 sm:p-6"
+                className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-3 dark:bg-black/70 sm:p-6"
                 role="dialog"
                 aria-modal="true"
                 aria-label={`Schedule and availability for ${modalDate}`}
@@ -613,7 +613,7 @@ export function DoctorCalendarPanel({
                   exit={{ opacity: 0, scale: 0.95, y: 14 }}
                   transition={{ type: "spring", stiffness: 400, damping: 32, mass: 0.85 }}
                   onClick={(e) => e.stopPropagation()}
-                  className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-white/80 bg-white/95 shadow-[0_32px_90px_rgba(15,23,42,0.28)] backdrop-blur-2xl"
+                  className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-[0_32px_90px_rgba(15,23,42,0.28)]"
                 >
               <div className="flex items-start justify-between gap-3 border-b border-black/[0.06] bg-gradient-to-b from-white to-slate-50/70 px-5 py-4">
                 <div>

@@ -20,15 +20,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
-
-const POPUP_SPRING = {
-  type: "spring" as const,
-  stiffness: 460,
-  damping: 34,
-  mass: 0.78,
-};
 
 let activeScrollLocks = 0;
 let savedBodyOverflow = "";
@@ -108,6 +100,7 @@ interface CenteredPopupProps {
 
 /**
  * Centered Liquid Glass portal sheet for mobile menus, selects, and modal dialogs.
+ * Uses pure GPU-composited CSS animations so opening & closing stays 60/120fps on phones.
  */
 export function CenteredPopupDialog({
   open,
@@ -121,75 +114,68 @@ export function CenteredPopupDialog({
   children,
 }: CenteredPopupProps) {
   const isClient = useIsClient();
+  const [rendered, setRendered] = useState(open);
+
+  if (open && !rendered) {
+    setRendered(true);
+  }
+
+  useEffect(() => {
+    if (open) return;
+    const timer = window.setTimeout(() => setRendered(false), 135);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
   useBodyScrollLock(open);
   useEscapeDismiss(open, onClose);
 
-  if (!isClient) return null;
+  if (!isClient || !rendered) return null;
 
   return createPortal(
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          key="centered-popup-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.14 }}
-          onClick={onClose}
-          className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/45 p-4 dark:bg-black/70 sm:p-6`}
-        >
-          <motion.div
-            key="centered-popup-panel"
-            role={role}
-            aria-modal="true"
-            aria-label={ariaLabel}
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-            animate={{
-              opacity: 1,
-              scale: 1,
-              y: 0,
-              transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
-            }}
-            exit={{
-              opacity: 0,
-              scale: 0.96,
-              y: 6,
-              transition: { duration: 0.11, ease: [0.4, 0, 1, 1] },
-            }}
-            onClick={(e) => e.stopPropagation()}
-            className={`ios-popover flex max-h-[82dvh] w-full ${maxWidthClass} flex-col overflow-hidden rounded-3xl`}
-          >
-            {(title || subtitle) && (
-              <div className="flex items-center justify-between gap-3 border-b border-black/[0.06] px-4 py-3.5">
-                <div className="min-w-0">
-                  {title && (
-                    <div className="truncate text-sm font-semibold text-ink">
-                      {title}
-                    </div>
-                  )}
-                  {subtitle && (
-                    <p className="mt-0.5 truncate text-[11px] text-ink-soft">
-                      {subtitle}
-                    </p>
-                  )}
+    <div
+      onClick={onClose}
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/45 p-4 dark:bg-black/70 sm:p-6 ${
+        open ? "ios-backdrop-in" : "ios-backdrop-out"
+      }`}
+    >
+      <div
+        role={role}
+        aria-modal="true"
+        aria-label={ariaLabel}
+        onClick={(e) => e.stopPropagation()}
+        className={`ios-popover flex max-h-[82dvh] w-full ${maxWidthClass} flex-col overflow-hidden rounded-3xl ${
+          open ? "ios-sheet-in" : "ios-sheet-out"
+        }`}
+      >
+        {(title || subtitle) && (
+          <div className="flex items-center justify-between gap-3 border-b border-black/[0.06] px-4 py-3.5">
+            <div className="min-w-0">
+              {title && (
+                <div className="truncate text-sm font-semibold text-ink">
+                  {title}
                 </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close menu"
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/[0.06] text-ink-soft transition hover:bg-black/[0.12] hover:text-ink active:scale-95"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-            <div className="flex-1 overflow-y-auto overscroll-contain p-2">
-              {children}
+              )}
+              {subtitle && (
+                <p className="mt-0.5 truncate text-[11px] text-ink-soft">
+                  {subtitle}
+                </p>
+              )}
             </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>,
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close menu"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/[0.06] text-ink-soft transition hover:bg-black/[0.12] hover:text-ink active:scale-95"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+        <div className="flex-1 overflow-y-auto overscroll-contain p-2">
+          {children}
+        </div>
+      </div>
+    </div>,
     document.body
   );
 }
@@ -312,56 +298,36 @@ export function AnchoredPopoverPortal({
     };
   }, [open, triggerRef, align, minWidth, matchTriggerWidth]);
 
-  if (!isClient) return null;
+  if (!isClient || !open || !pos) return null;
 
   return createPortal(
-    <AnimatePresence>
-      {open && pos && (
-        <>
-          <motion.div
-            key="anchored-backdrop"
-            aria-hidden="true"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.12 }}
-            onClick={onClose}
-            className="fixed inset-0 z-[105] bg-black/15 backdrop-blur-[1.5px] dark:bg-black/35"
-          />
-          <motion.div
-            key="anchored-popover"
-            role={role}
-            aria-label={ariaLabel}
-            initial={{
-              opacity: 0,
-              y: pos.openUpward ? 6 : -6,
-              scale: 0.97,
-            }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{
-              opacity: 0,
-              y: pos.openUpward ? 6 : -6,
-              scale: 0.97,
-            }}
-            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            style={{
-              position: "fixed",
-              top: pos.top,
-              bottom: pos.bottom,
-              left: pos.left,
-              minWidth: pos.minWidth,
-              maxWidth: pos.maxWidth,
-              maxHeight: pos.maxHeight,
-            }}
-            className={`ios-popover z-[110] overflow-y-auto overscroll-contain rounded-2xl p-1.5 ${
-              pos.openUpward ? "origin-bottom" : "origin-top"
-            } ${className}`}
-          >
-            {children}
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>,
+    <>
+      <div
+        aria-hidden="true"
+        onClick={onClose}
+        className="ios-backdrop-in fixed inset-0 z-[105] bg-black/15 dark:bg-black/35"
+      />
+      <div
+        role={role}
+        aria-label={ariaLabel}
+        style={{
+          position: "fixed",
+          top: pos.top,
+          bottom: pos.bottom,
+          left: pos.left,
+          minWidth: pos.minWidth,
+          maxWidth: pos.maxWidth,
+          maxHeight: pos.maxHeight,
+        }}
+        className={`ios-popover z-[110] overflow-y-auto overscroll-contain rounded-2xl p-1.5 ${
+          pos.openUpward
+            ? "ios-popover-in-up origin-bottom"
+            : "ios-popover-in-down origin-top"
+        } ${className}`}
+      >
+        {children}
+      </div>
+    </>,
     document.body
   );
 }

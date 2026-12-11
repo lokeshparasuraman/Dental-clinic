@@ -41,7 +41,7 @@ export function LegalModal({ docKey, onClose }: LegalModalProps) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="legal-modal-title"
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/35 p-4 backdrop-blur-md dark:bg-black/60 sm:p-6"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4 dark:bg-black/70 sm:p-6"
         >
           <motion.div
             key="legal-modal-sheet"

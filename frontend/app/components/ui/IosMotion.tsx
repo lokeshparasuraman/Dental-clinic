@@ -17,9 +17,8 @@ const IOS_SPRING = {
 };
 
 /**
- * Smooth Apple iOS animated expand/collapse wrapper for inline forms, editors, and expandable cards.
- * Uses `overflow: hidden` ONLY while animating height, then switches to `overflow: visible`
- * once open so nested dropdown popovers (`IosSelect`) are never clipped.
+ * Smooth Apple iOS GPU-composited expand/collapse wrapper for inline forms, editors, and expandable cards.
+ * Avoids JS per-frame `height` layout thrashing so expanding cards stays 60/120fps on mobile phones.
  */
 export function IosCollapse({
   open,
@@ -30,29 +29,11 @@ export function IosCollapse({
   children: ReactNode;
   className?: string;
 }) {
-  const [settledOpen, setSettledOpen] = useState(open);
-
-  return (
-    <AnimatePresence initial={false}>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0, height: 0, y: -6 }}
-          animate={{ opacity: 1, height: "auto", y: 0 }}
-          exit={{ opacity: 0, height: 0, y: -6 }}
-          transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-          onAnimationStart={() => setSettledOpen(false)}
-          onAnimationComplete={() => setSettledOpen(true)}
-          style={{ overflow: settledOpen ? "visible" : "hidden" }}
-          className={className}
-        >
-          {children}
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
+  if (!open) return null;
+  return <div className={`ios-collapse-enter ${className}`}>{children}</div>;
 }
 
-/** Apple iOS spring-rotating expand/collapse chevron button. */
+/** Apple iOS GPU-rotated expand/collapse chevron button. */
 export function IosExpandChevron({
   expanded,
   onClick,
@@ -63,7 +44,7 @@ export function IosExpandChevron({
   ariaLabel?: string;
 }) {
   return (
-    <motion.button
+    <button
       type="button"
       aria-label={ariaLabel}
       aria-expanded={expanded}
@@ -71,8 +52,6 @@ export function IosExpandChevron({
         e.stopPropagation();
         onClick?.(e);
       }}
-      animate={{ rotate: expanded ? 180 : 0 }}
-      transition={IOS_SPRING}
       className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
         expanded
           ? "bg-accent text-white shadow-[0_3px_10px_rgba(0,113,227,0.35)]"
@@ -86,12 +65,16 @@ export function IosExpandChevron({
         strokeWidth="2.1"
         strokeLinecap="round"
         strokeLinejoin="round"
+        style={{
+          transform: expanded ? "rotate(180deg)" : "rotate(0deg)",
+          transition: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+        }}
         className="h-4 w-4"
         aria-hidden="true"
       >
         <path d="M5.5 7.75L10 12.25L14.5 7.75" />
       </svg>
-    </motion.button>
+    </button>
   );
 }
 

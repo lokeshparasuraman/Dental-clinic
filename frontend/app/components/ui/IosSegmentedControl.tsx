@@ -95,9 +95,8 @@ export function IosSegmentedControl<T extends string>({
       {/* Small Mobile -> Large Mobile (< 768px): Trigger Pill + Centered Portal Menu Sheet */}
       {useMobileMenuCard && activeItem && (
         <div className={`relative w-full md:hidden ${className}`}>
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.985 }}
             onClick={() => setMenuOpen((prev) => !prev)}
             aria-expanded={menuOpen}
             aria-haspopup="menu"
@@ -114,14 +113,16 @@ export function IosSegmentedControl<T extends string>({
               </span>
             </span>
 
-            <motion.span
-              animate={{ rotate: menuOpen ? 180 : 0 }}
-              transition={MENU_SPRING}
+            <span
+              style={{
+                transform: menuOpen ? "rotate(180deg)" : "rotate(0deg)",
+                transition: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+              }}
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/[0.05] text-ink-soft"
             >
               <ChevronDown className="h-4 w-4" />
-            </motion.span>
-          </motion.button>
+            </span>
+          </button>
 
           <CenteredPopupDialog
             open={menuOpen && isMobile}
